@@ -57,6 +57,11 @@ from visuals.renderer import (
     render_revision_sheet,
     render_storyboard_svg,
 )
+from reference_resources import (
+    _reference_topics,
+    matching_catalog_videos,
+    youtube_search_url,
+)
 from llm_router import HybridClient, render_mode_selector
 from ui.theme import GLOBAL_CSS as PHASE_ONE_CSS
 from ui.components import hero as render_hero
@@ -4811,7 +4816,7 @@ with tab_learn:
 with tab11:
     section_header(
         "Reference Videos",
-        "Verified YouTube links for extra study. Links are references only; no video is downloaded.",
+        "Find YouTube videos for topics in the material you uploaded.",
         eyebrow="Learn · External references",
     )
     reference_path = os.path.join(
@@ -4822,41 +4827,99 @@ with tab11:
     try:
         with open(reference_path, "r", encoding="utf-8") as reference_file:
             reference_data = json.load(reference_file)
-        videos = reference_data.get("videos", [])
+        catalog_videos = reference_data.get("videos", [])
+        reference_items, _ = build_unified_knowledge_base()
+        sources_by_key = {}
+        for item in reference_items:
+            file_name = str(item.get("file", "")).strip()
+            source_type = str(item.get("source_type", "source")).strip()
+            if not file_name:
+                continue
+            source_key = (source_type, file_name)
+            sources_by_key.setdefault(source_key, []).append(item)
 
-        topics = list(dict.fromkeys(
-            str(video.get("topic", "")).strip()
-            for video in videos
-            if str(video.get("topic", "")).strip()
-        ))
-        selected_topic = st.selectbox(
-            "Topic",
-            ["All topics"] + topics,
-            key="reference_video_topic",
-        )
-        filtered_videos = [
-            video for video in videos
-            if selected_topic == "All topics"
-            or video.get("topic") == selected_topic
-        ]
-        if not filtered_videos:
-            st.info("No reference videos are available for this topic.")
-        else:
-            st.caption(
-                f"{len(filtered_videos)} verified reference links. "
-                "Licence status must be checked on YouTube before download."
+        source_keys = list(sources_by_key)
+        if not source_keys:
+            st.info(
+                "Upload and process a PDF, slide deck, or video first. "
+                "Reference searches will be built from that material."
             )
-            for video in filtered_videos:
-                with st.container(key=f"reference_{hash(video['url'])}"):
-                    st.markdown(
-                        f"**[{html_text(video['title'])}]({video['url']})**"
-                    )
-                    st.caption(
-                        f"{video['channel']} · {video['duration']} · "
-                        f"{video['topic']} · "
-                        f"{video['licence_status']}"
-                    )
-                    st.write(video["why_useful"])
+        else:
+            source_labels = [
+                f"{file_name} ({source_type.upper()})"
+                for source_type, file_name in source_keys
+            ]
+            selected_source_label = st.selectbox(
+                "Uploaded source",
+                source_labels,
+                key="reference_video_source",
+            )
+            source_index = source_labels.index(selected_source_label)
+            source_key = source_keys[source_index]
+            source_items = sources_by_key[source_key]
+            topic_options = _reference_topics(source_items)
+
+            if not topic_options:
+                st.info(
+                    "I couldn't find a section heading in this upload. "
+                    "Enter a topic from the document to search for related videos."
+                )
+                topic_options = [{"topic": "Enter a topic", "citations": []}]
+
+            topic_labels = [option["topic"] for option in topic_options]
+            selected_topic = st.selectbox(
+                "Topic from this source",
+                topic_labels,
+                key=f"reference_topic_{abs(hash(source_key))}",
+            )
+            topic_option = next(
+                option for option in topic_options
+                if option["topic"] == selected_topic
+            )
+            query = st.text_input(
+                "YouTube search",
+                value=(
+                    "" if selected_topic == "Enter a topic"
+                    else f"{selected_topic} tutorial"
+                ),
+                key=f"reference_query_{abs(hash(source_key))}",
+            )
+
+            if query.strip():
+                st.link_button(
+                    f"Find videos about {selected_topic}",
+                    youtube_search_url(query.strip()),
+                    type="primary",
+                )
+                st.caption(
+                    "This search is based on the selected upload. YouTube's "
+                    "results may change; check that each video matches your course."
+                )
+            else:
+                st.info("Enter a topic from the uploaded source to find videos.")
+
+            if topic_option["citations"]:
+                st.caption(
+                    "Topic found in: "
+                    + " · ".join(topic_option["citations"][:6])
+                )
+
+            matching_videos = matching_catalog_videos(
+                selected_topic,
+                catalog_videos,
+            )
+            if matching_videos:
+                st.markdown("#### Curated links matching this topic")
+                for video in matching_videos:
+                    with st.container(key=f"reference_{hash(video['url'])}"):
+                        st.markdown(
+                            f"**[{html_text(video['title'])}]({video['url']})**"
+                        )
+                        st.caption(
+                            f"{video['channel']} · {video['duration']} · "
+                            f"{video['licence_status']}"
+                        )
+                        st.write(video["why_useful"])
     except Exception as reference_error:
         st.warning(
             "Reference videos could not be loaded: "
@@ -4937,11 +5000,14 @@ with tab10:
         for item in source_items
         if str(item.get("citation", "")).strip()
     ))
-    source_caption = (
-        "Source: " + " · ".join(source_citations[:8])
-        if source_citations
-        else "Source: no uploaded material; using the entered topic"
-    )
+    if source_citations:
+        shown_citations = source_citations[:3]
+        extra_citations = len(source_citations) - len(shown_citations)
+        source_caption = "Source: " + " · ".join(shown_citations)
+        if extra_citations:
+            source_caption += f" · +{extra_citations} more"
+    else:
+        source_caption = "Source: no uploaded material; using the entered topic"
 
     def generate_structured_json(prompt: str) -> str:
         response = client.models.generate_content(

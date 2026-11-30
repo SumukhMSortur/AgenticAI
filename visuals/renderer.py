@@ -126,10 +126,13 @@ def render_concept_map(data: dict[str, Any], title: str, source_caption: str) ->
 
 
 def render_flowchart(data: dict[str, Any], title: str, source_caption: str) -> str:
-    width, height = 980, 660
+    width = 980
     steps = data["steps"][:12]
-    top = 70
+    top = 126
     y_step = 92
+    node_width = 460
+    node_height = 72
+    height = max(660, top + max(len(steps) - 1, 0) * y_step + 72 + 48)
     shapes = [
         f'<rect width="{width}" height="{height}" rx="16" fill="{PALETTE["light"]}"/>',
         f'<text x="490" y="42" text-anchor="middle" font-family="Arial, sans-serif" '
@@ -141,12 +144,14 @@ def render_flowchart(data: dict[str, Any], title: str, source_caption: str) -> s
         shape = str(step.get("shape", "process")).lower()
         if index == 0:
             shapes.append(
-                f'<rect x="390" y="{y - 32}" width="200" height="64" rx="32" '
+                f'<rect x="{(width - node_width) / 2:.1f}" y="{y - node_height / 2:.1f}" '
+                f'width="{node_width}" height="{node_height}" rx="32" '
                 f'fill="#DCFCE7" stroke="{PALETTE["teal"]}" stroke-width="3"/>'
             )
         elif index == len(steps) - 1:
             shapes.append(
-                f'<rect x="390" y="{y - 32}" width="200" height="64" rx="32" '
+                f'<rect x="{(width - node_width) / 2:.1f}" y="{y - node_height / 2:.1f}" '
+                f'width="{node_width}" height="{node_height}" rx="32" '
                 f'fill="#FEE2E2" stroke="#B91C1C" stroke-width="3"/>'
             )
         elif shape == "decision":
@@ -157,7 +162,8 @@ def render_flowchart(data: dict[str, Any], title: str, source_caption: str) -> s
             )
         else:
             shapes.append(
-                f'<rect x="390" y="{y - 32}" width="200" height="64" rx="10" '
+                f'<rect x="{(width - node_width) / 2:.1f}" y="{y - node_height / 2:.1f}" '
+                f'width="{node_width}" height="{node_height}" rx="10" '
                 f'fill="#EEF2FF" stroke="{PALETTE["indigo"]}" stroke-width="3"/>'
             )
         shapes.append(
@@ -165,12 +171,13 @@ def render_flowchart(data: dict[str, Any], title: str, source_caption: str) -> s
         )
         if index + 1 < len(steps):
             shapes.append(
-                f'<line x1="490" y1="{y + 42}" x2="490" y2="{y + y_step - 42}" '
+                f'<line x1="490" y1="{y + node_height / 2}" '
+                f'x2="490" y2="{y + y_step - node_height / 2}" '
                 f'stroke="{PALETTE["indigo"]}" stroke-width="3" marker-end="url(#arrow)"/>'
             )
 
     shapes.append(
-        f'<text x="490" y="638" text-anchor="middle" font-family="Arial, sans-serif" '
+        f'<text x="490" y="{height - 18}" text-anchor="middle" font-family="Arial, sans-serif" '
         f'font-size="14" fill="{PALETTE["navy"]}">{html.escape(source_caption)}</text>'
     )
     return (
@@ -206,14 +213,18 @@ def render_revision_sheet(data: dict[str, Any], source_caption: str) -> str:
         f'<text x="725" y="335" text-anchor="middle" font-family="Arial, sans-serif" '
         f'font-size="19" font-weight="700" fill="{PALETTE["amber"]}">Worked example</text>',
     ]
-    for index, definition in enumerate(definitions):
-        y = 195 + index * 42
+    definition_y = 198
+    for definition in definitions:
+        lines = _wrap(definition, 36)
+        if len(lines) > 2:
+            lines = [lines[0], lines[1].rstrip(".,;:") + "…"]
         shapes.append(
-            f'<circle cx="75" cy="{y - 5}" r="9" fill="{PALETTE["indigo"]}"/>'
-            + _text_lines(95, y, _wrap(definition, 42), PALETTE["navy"], 15).replace(
+            f'<circle cx="75" cy="{definition_y - 5}" r="8" fill="{PALETTE["indigo"]}"/>'
+            + _text_lines(95, definition_y, lines, PALETTE["navy"], 14).replace(
                 f'<text x="95.0"', '<text x="95.0" text-anchor="start"'
             )
         )
+        definition_y += max(28, len(lines) * 18 + 8)
     for index, line in enumerate(_wrap(data["rule"] or "Review the defining rule.", 48)):
         shapes.append(
             _text_lines(725, 200 + index * 24, [line], PALETTE["navy"], 16)

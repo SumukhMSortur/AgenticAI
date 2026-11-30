@@ -9,6 +9,29 @@ from typing import Any
 MAX_NODES = 12
 
 
+def _plain_text(value: Any) -> str:
+    """Normalize model values so objects are not rendered as Python reprs."""
+    if isinstance(value, dict):
+        name = next((
+            str(value[key]).strip()
+            for key in ("name", "label", "title", "term", "concept")
+            if value.get(key) not in (None, "")
+        ), "")
+        detail = next((
+            str(value[key]).strip()
+            for key in ("definition", "description", "text", "value")
+            if value.get(key) not in (None, "")
+        ), "")
+        if name and detail:
+            return f"{name}: {detail}"
+        return name or detail or ""
+    if isinstance(value, list):
+        return "; ".join(
+            text for item in value if (text := _plain_text(item))
+        )
+    return str(value).strip() if value is not None else ""
+
+
 def validate_nodes_edges(data: dict[str, Any]) -> dict[str, Any]:
     nodes = data.get("nodes")
     edges = data.get("edges")
@@ -21,13 +44,13 @@ def validate_nodes_edges(data: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(node, dict):
             continue
         node_id = str(node.get("id", "")).strip()
-        label = str(node.get("label", "")).strip()
+        label = _plain_text(node.get("label", ""))
         if not node_id or not label:
             continue
         clean_nodes.append({
             "id": node_id[:40],
             "label": label[:48],
-            "group": str(node.get("group", "Core"))[:24],
+            "group": _plain_text(node.get("group", "Core"))[:24],
         })
 
     node_ids = {node["id"] for node in clean_nodes}
@@ -41,7 +64,7 @@ def validate_nodes_edges(data: dict[str, Any]) -> dict[str, Any]:
         clean_edges.append({
             "source": source,
             "target": target,
-            "label": str(edge.get("label", "")).strip()[:28],
+            "label": _plain_text(edge.get("label", ""))[:28],
         })
 
     if not clean_nodes:
@@ -57,13 +80,13 @@ def validate_flowchart(data: dict[str, Any]) -> dict[str, Any]:
     for step in steps[:MAX_NODES]:
         if not isinstance(step, dict):
             continue
-        label = str(step.get("label", "")).strip()
+        label = _plain_text(step.get("label", ""))
         if not label:
             continue
         clean_steps.append({
             "label": label[:60],
             "shape": str(step.get("shape", "process")).lower(),
-            "decision": str(step.get("decision", "")).strip()[:40],
+            "decision": _plain_text(step.get("decision", ""))[:40],
         })
     if not clean_steps:
         raise ValueError("The flowchart has no valid steps.")
@@ -72,23 +95,23 @@ def validate_flowchart(data: dict[str, Any]) -> dict[str, Any]:
 
 def validate_revision(data: dict[str, Any]) -> dict[str, Any]:
     clean = {
-        "topic": str(data.get("topic", "Revision")).strip()[:80] or "Revision",
+        "topic": _plain_text(data.get("topic", "Revision"))[:80] or "Revision",
         "definitions": [],
-        "rule": str(data.get("rule", "")).strip()[:160],
+        "rule": _plain_text(data.get("rule", ""))[:160],
         "remember": [],
-        "example": str(data.get("example", "")).strip()[:240],
+        "example": _plain_text(data.get("example", ""))[:240],
     }
     if isinstance(data.get("definitions"), list):
         clean["definitions"] = [
-            str(item).strip()[:100]
+            _plain_text(item)[:160]
             for item in data["definitions"][:6]
-            if str(item).strip()
+            if _plain_text(item)
         ]
     if isinstance(data.get("remember"), list):
         clean["remember"] = [
-            str(item).strip()[:100]
+            _plain_text(item)[:160]
             for item in data["remember"][:3]
-            if str(item).strip()
+            if _plain_text(item)
         ]
     return clean
 
@@ -101,8 +124,8 @@ def validate_storyboard(data: dict[str, Any]) -> dict[str, Any]:
     for scene in scenes[:12]:
         if not isinstance(scene, dict):
             continue
-        script = str(scene.get("script", "")).strip()
-        visual = str(scene.get("visual", "")).strip()
+        script = _plain_text(scene.get("script", ""))
+        visual = _plain_text(scene.get("visual", ""))
         if script or visual:
             clean_scenes.append({
                 "script": script[:180],
