@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-03T18:33:23.586621+00:00",
+  "status": "passed",
+  "record_count": 2,
+  "metrics": {
+    "precision_at_5": 0.5,
+    "recall_at_5": 1.0,
+    "mrr": 0.5,
+    "citation_coverage": 1.0,
+    "source_correctness": 1.0,
+    "refusal": {
+      "total": 2,
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "false_positives": 0,
+      "false_negatives": 0
+    },
+    "retrieval_cases": 1,
+    "citation_cases": 1,
+    "source_cases": 1
+  },
+  "quality_gates": {
+    "mrr": {
+      "threshold": 0.0,
+      "actual": 0.5,
+      "passed": true
+    },
+    "citation_coverage": {
+      "threshold": 0.0,
+      "actual": 1.0,
+      "passed": true
+    },
+    "source_correctness": {
+      "threshold": 0.0,
+      "actual": 1.0,
+      "passed": true
+    },
+    "refusal_accuracy": {
+      "threshold": 0.0,
+      "actual": 1.0,
+      "passed": true
+    }
+  },
+  "environment": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26200-SP0",
+    "git_revision": "19bb8ec111d7083df2b39e63ae89c4ab0dec3fa2"
+  }
+}
