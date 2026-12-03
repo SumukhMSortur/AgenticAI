@@ -11,7 +11,7 @@ class PipelineTests(unittest.TestCase):
     def records(self):
         return [
             {
-                "ranked_citations": ["notes.pdf, Page 2", "notes.pdf, Page 4"],
+                "ranked_citations": ["notes.pdf, Page 4", "notes.pdf, Page 2"],
                 "relevant_citations": ["notes.pdf, Page 2"],
                 "answer": "The answer is grounded [notes.pdf, Page 2].",
                 "citations": ["notes.pdf, Page 2"],
