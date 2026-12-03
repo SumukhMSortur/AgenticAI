@@ -693,3 +693,14 @@ applicable to a particular case may be omitted. The benchmark must contain
 real, reviewed examples before the resulting metrics are used for release
 approval. The optional DNN/LSTM experiments remain experimental and are not
 registered as production models by this evaluation pipeline.
+
+- `mlops/monitoring.py` compares a candidate evaluation report against a
+  previously approved baseline and flags regressions beyond configured
+  tolerances. This is benchmark/report monitoring, not yet live production
+  traffic or feature-distribution drift monitoring.
+  
+Compare two reports after running the evaluation pipeline:
+
+```bash
+python -m mlops.monitoring --baseline artifacts/baseline/evaluation_report.json --candidate artifacts/mlops/evaluation_report.json
+```
