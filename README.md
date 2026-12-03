@@ -651,3 +651,45 @@ Released under the [MIT License](LICENSE).
 
 **Betül Altunyuva** — [GitHub](https://github.com/betulaltunyuva) ·
 [Devpost](https://devpost.com/betulaltunyuva)
+
+## MLOps pipeline (new)
+
+The first MLOps layer adds a reproducible offline evaluation pipeline without
+changing LearnLens' live tutoring behaviour.
+
+- `mlops/pipeline.py` reads a versionable JSONL benchmark, calculates the
+  existing retrieval/citation/refusal metrics, writes a machine-readable report,
+  and enforces configurable quality thresholds.
+- MLflow tracking is optional and isolated in `requirements-mlops.txt`. The
+  pipeline remains runnable without MLflow installed.
+- GitHub Actions runs standard-library tests and syntax compilation on pushes
+  and pull requests to `feature/learnlens-2.0`.
+- The default thresholds are zero because no verified project benchmark
+  baseline has yet been committed. Set explicit thresholds only after running
+  a representative, reviewed evaluation set; never interpret an empty score as
+  a passing model-quality result.
+
+Install optional tracking support with:
+
+```bash
+python -m pip install -r requirements-mlops.txt
+```
+
+Run the pipeline with a benchmark JSONL file (one evaluation record per line):
+
+```bash
+python -m mlops.pipeline --input path/to/benchmark.jsonl --output-dir artifacts/mlops
+```
+
+To use a local MLflow tracking server, start it separately and pass its URI:
+
+```bash
+python -m mlops.pipeline --input path/to/benchmark.jsonl --tracking-uri http://127.0.0.1:5000
+```
+
+A record can contain `ranked_citations`, `relevant_citations`, `answer`,
+`citations`, `expected_source`, `should_refuse`, and `refused`. Fields not
+applicable to a particular case may be omitted. The benchmark must contain
+real, reviewed examples before the resulting metrics are used for release
+approval. The optional DNN/LSTM experiments remain experimental and are not
+registered as production models by this evaluation pipeline.
