@@ -40,3 +40,6 @@ evaluation_results.csv
 
 # evaluation_testset.json is the team-built test set: keep it committed.
 samples/videos/*.mp4
+
+# Generated MLflow experiment artifacts
+mlruns/

@@ -4,22 +4,32 @@ on:
   push:
     branches:
       - feature/learnlens-2.0
+      - main
   pull_request:
     branches:
       - feature/learnlens-2.0
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mlops-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   offline-evaluation-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - name: Run dependency-free MLOps tests
-        run: python -m unittest discover -s tests -p "test_mlops_*.py" -v
+          python-version: '3.11'
+      - name: Run MLOps and offline-evaluation tests
+        run: python -m unittest discover -s tests -p 'test_mlops_*.py' -v && python -m unittest discover -s tests -p 'test_offline_evaluation.py' -v
       - name: Compile MLOps modules
         run: python -m compileall -q mlops offline_evaluation.py
