@@ -1,0 +1,26 @@
+name: LearnLens MLOps checks
+
+on:
+  push:
+    branches:
+      - feature/learnlens-2.0
+  pull_request:
+    branches:
+      - feature/learnlens-2.0
+  workflow_dispatch:
+
+jobs:
+  offline-evaluation-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Run dependency-free MLOps tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Compile MLOps modules
+        run: python -m compileall -q mlops offline_evaluation.py
