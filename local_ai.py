@@ -73,7 +73,7 @@ def feature_hash_embedding(text, dimensions=EMBEDDING_DIMENSION):
 class OllamaLocalAI:
     """Small Ollama client restricted to the local machine."""
 
-    def __init__(self, model=None, host=None, timeout=90):
+    def __init__(self, model=None, host=None, timeout=180):
         self.model = (
             model
             or os.getenv("LEARNLENS_OLLAMA_MODEL")
