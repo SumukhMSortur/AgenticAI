@@ -1,0 +1,3 @@
+# Optional dependencies for LearnLens MLOps tracking.
+# The evaluation and quality-gate pipeline runs without these packages.
+mlflow>=2.12,<4
