@@ -1,2 +1,4 @@
 # Development and CI-only dependencies
 pytest>=8.0,<9
+# Video tests mock model inference but still exercise the transcription integration.
+faster-whisper>=1.1,<2
