@@ -1,64 +1,56 @@
-# Windows Installation
+# Install LearnLens on Windows
 
-## Prerequisites
+Install Python 3.12 and [Ollama for Windows](https://ollama.com/download/windows).
+Run OllamaSetup.exe, open Ollama from the Start menu, and open a new PowerShell
+window in the LearnLens folder.
 
-- Windows PowerShell
-- Python 3.10 or newer
-- Ollama installed and running locally
-- An installed Ollama text model (the default is `llama3.2:1b`)
-
-## Setup
+## Quick start
 
 ```powershell
-cd "C:\Users\Dhruva kumar J\OneDrive\Desktop\AgenticAi(LearnSphere)"
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-copy .env.example .env
+.\run_local.ps1
+```
+
+The launcher creates or reuses `.venv`, installs the core Python packages as
+needed, checks Ollama, and asks before downloading a missing model. It starts
+LearnLens in Offline mode on [localhost port 8501](http://localhost:8501).
+In the app, open **Settings → Set up offline model → Check connection** and
+select a model from the detected list.
+
+If Windows blocks the script, run `py -3 run_local.py` from the project folder
+or use the manual instructions below.
+
+## Manual setup
+
+Start Ollama from the Start menu. If the service is stopped, run `ollama serve`
+in a separate terminal. Then run these commands in PowerShell.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ollama list
+ollama pull llama3.2:1b
+$env:LEARNLENS_START_OFFLINE = "1"
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-If PowerShell execution policy blocks activation, use
-`.venv\Scripts\python.exe -m pip ...` without activating the environment.
-Install or pull model weights only when desired, for example
-`ollama pull llama3.2:1b`. The repository does not require an API key.
+The pull downloads about 1.3 GB. If you already have a model, use its exact name
+and tag from `ollama list` with `LEARNLENS_OLLAMA_MODEL` in an optional local
+`.env` file. For OCR, video transcription, and local evaluation, install
+`requirements-local.txt` in the same virtual environment. Image Q&A uses the
+separate `llava:7b` model.
 
-## Configure
+## Docker Desktop
 
-Keep `.env` local. Set `LEARNLENS_OLLAMA_MODEL` to a name shown by
-`ollama list`. Optional settings include `llava:7b` for vision,
-`LEARNLENS_WHISPER_MODEL` (`tiny` by default), GPU preference, SQLite path, and
-profile ID. The Ollama host must remain loopback for a normal Windows run.
-
-## Run and validate
-
-```powershell
-.\.venv\Scripts\python.exe validate_local.py
-streamlit run app.py
-```
-
-Alternatively, `.\run_app.ps1` validates first and then starts Streamlit on
-port 8501. Open `http://localhost:8501`.
-
-## Optional Docker run
-
-With Ollama still running on Windows:
+Start Ollama on Windows, pull the chosen text model, then run:
 
 ```powershell
 docker compose up --build
 ```
 
-Compose connects the container to host Ollama through
-`host.docker.internal:11434`. Override the app port with
-`$env:LEARNLENS_PORT = "8502"` if 8501 is occupied. Containerized operation
-requires Docker Desktop and is not required for the local Python setup.
+Compose connects to Ollama at `host.docker.internal:11434`. If the app's host
+port is occupied, set `$env:LEARNLENS_PORT = "8502"` before starting Compose.
 
-## Troubleshooting
+For the OS-specific setup and connection troubleshooting, see the
+[offline guide](docs/OFFLINE_SETUP.md).
 
-- Ollama unavailable: start Ollama and check `ollama list`.
-- Model not installed: change `.env` to an installed model or explicitly pull
-  the requested one.
-- GPU Whisper failure: leave GPU enabled for automatic CPU fallback, or set
-  `LEARNLENS_WHISPER_GPU=false`.
-- PowerShell activation blocked: invoke the `.venv\Scripts\python.exe`
-  executable directly.
+After starting the app, use the [learning-flow checklist](docs/e2e_checklist.md) to test a cited answer, practice, and the local connection.

@@ -1,0 +1,41 @@
+{
+  "provenance": "Local API-shaped test fixture. Titles, public IDs, and known durations come from samples/reference_videos.json. API counters and captions are simulated for protocol coverage only.",
+  "search": {
+    "items": [
+      {"id": {"videoId": "4b5d3muPQmA"}, "snippet": {"liveBroadcastContent": "none"}},
+      {"id": {"videoId": "5FpsGnkbEpM"}, "snippet": {"liveBroadcastContent": "none"}},
+      {"id": {"videoId": "7xHsRkOdVwo"}, "snippet": {"liveBroadcastContent": "live"}},
+      {"id": {"videoId": "bad-id!"}, "snippet": {"liveBroadcastContent": "none"}}
+    ]
+  },
+  "videos": {
+    "items": [
+      {
+        "id": "4b5d3muPQmA",
+        "snippet": {
+          "title": "StatQuest: K-means clustering",
+          "description": "K-means minimizes the sum of squared errors. The tutorial explains centroids and clustering.",
+          "channelTitle": "StatQuest with Josh Starmer",
+          "channelId": "fixture-statquest",
+          "defaultAudioLanguage": "en-US",
+          "publishedAt": "2018-05-22T12:00:00Z"
+        },
+        "contentDetails": {"duration": "PT8M30S", "caption": "true"},
+        "statistics": {"viewCount": "10000", "likeCount": "400"}
+      },
+      {
+        "id": "5FpsGnkbEpM",
+        "snippet": {
+          "title": "K-mean Clustering with Numerical Example",
+          "description": "Calculate squared errors in a worked K-means clustering example.",
+          "channelTitle": "Gate Smashers",
+          "channelId": "fixture-gate-smashers",
+          "defaultLanguage": "en"
+        },
+        "contentDetails": {"duration": "PT7M51S", "caption": "false"},
+        "statistics": {"viewCount": "200", "likeCount": "90"}
+      }
+    ]
+  },
+  "quota": {"error": {"code": 403, "errors": [{"reason": "quotaExceeded"}]}}
+}

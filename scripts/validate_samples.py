@@ -29,7 +29,10 @@ def main() -> None:
         path = SAMPLES / folders[record["type"]] / record["filename"]
         if not path.exists():
             raise RuntimeError(f"Missing sample: {path}")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != record["sha256"]:
+        expected_checksum = record.get("sha256")
+        if not expected_checksum:
+            raise RuntimeError(f"Missing SHA-256 checksum in manifest: {record['filename']}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected_checksum:
             raise RuntimeError(f"Checksum mismatch: {record['filename']}")
         if record["license"] != "SYNTHETIC - created for LearnLens; no third-party copyrighted content":
             raise RuntimeError(f"Licence not explicit: {record['filename']}")

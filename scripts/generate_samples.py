@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -11,7 +12,6 @@ from pathlib import Path
 import pyttsx3
 from PIL import Image, ImageDraw, ImageFont
 from pptx import Presentation
-from pptx.util import Inches, Pt
 from reportlab.pdfgen import canvas
 
 
@@ -327,7 +327,23 @@ def build_gold(complete_records: list[dict]) -> None:
 
 
 def main() -> None:
-    records = build_pdfs() + build_ppts() + build_images() + build_videos()
+    records = []
+    for folder, build in (
+        ("pdf", build_pdfs),
+        ("ppt", build_ppts),
+        ("images", build_images),
+        ("videos", build_videos),
+    ):
+        for record in build():
+            path = SAMPLES / folder / record["filename"]
+            content = path.read_bytes()
+            records.append({
+                **record,
+                "size_bytes": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "target_folder": f"samples/{folder}",
+                "download_url": None,
+            })
     build_gold(records)
     manifest = {
         "generated_at": GENERATED_AT,

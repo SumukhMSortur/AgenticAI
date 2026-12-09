@@ -2,7 +2,6 @@ import json
 import math
 import os
 import unittest
-from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 from local_ai import (
@@ -52,7 +51,8 @@ class OllamaLocalAITests(unittest.TestCase):
         connection.getresponse.return_value = response
         ai = OllamaLocalAI(
             model="llama3.2:1b",
-            host="http://127.0.0.1:11434"
+            host="http://127.0.0.1:11434",
+            timeout=17,
         )
 
         with patch(
@@ -64,7 +64,7 @@ class OllamaLocalAITests(unittest.TestCase):
         connection_factory.assert_called_once_with(
             "127.0.0.1",
             11434,
-            timeout=180
+            timeout=17,
         )
         method, path = connection.request.call_args.args[:2]
         payload = json.loads(connection.request.call_args.kwargs["body"])
@@ -73,6 +73,37 @@ class OllamaLocalAITests(unittest.TestCase):
         self.assertEqual(payload["model"], "llama3.2:1b")
         self.assertEqual(payload["format"], "json")
         self.assertEqual(result, '{"answer":"local"}')
+
+    def test_closing_stream_after_first_delta_closes_connection(self):
+        response = MagicMock()
+        response.status = 200
+        response.__iter__.return_value = iter([
+            b'{"response":"First","done":false}\n',
+            b'{"response":" second","done":true}\n',
+        ])
+        connection = MagicMock()
+        connection.getresponse.return_value = response
+        with patch("http.client.HTTPConnection", return_value=connection):
+            chunks = OllamaLocalAI().stream("Hello")
+            self.assertEqual(next(chunks), "First")
+            connection.close.assert_not_called()
+            chunks.close()
+        connection.close.assert_called_once()
+        payload = json.loads(connection.request.call_args.kwargs["body"])
+        self.assertTrue(payload["stream"])
+
+    def test_stream_ends_without_done_marker(self):
+        response = MagicMock()
+        response.status = 200
+        response.__iter__.return_value = iter([b'{"response":"First","done":false}\n'])
+        connection = MagicMock()
+        connection.getresponse.return_value = response
+        with patch("http.client.HTTPConnection", return_value=connection):
+            chunks = OllamaLocalAI().stream("Hello")
+            self.assertEqual(next(chunks), "First")
+            with self.assertRaisesRegex(LocalAIError, "before the answer was complete"):
+                next(chunks)
+        connection.close.assert_called_once()
 
     def test_unreachable_ollama_reports_actionable_error(self):
         ai = OllamaLocalAI(host="http://127.0.0.1:11434")

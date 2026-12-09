@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 import math
-from pathlib import Path
 from typing import Any
 
 
@@ -51,7 +50,6 @@ def render_concept_map(data: dict[str, Any], title: str, source_caption: str) ->
     width, height = 980, 620
     nodes = data["nodes"][:12]
     edges = data["edges"]
-    node_by_id = {node["id"]: node for node in nodes}
 
     center = nodes[0] if nodes else {"id": "topic", "label": title, "group": "Core"}
     branches = nodes[1:]
@@ -221,7 +219,7 @@ def render_revision_sheet(data: dict[str, Any], source_caption: str) -> str:
         shapes.append(
             f'<circle cx="75" cy="{definition_y - 5}" r="8" fill="{PALETTE["indigo"]}"/>'
             + _text_lines(95, definition_y, lines, PALETTE["navy"], 14).replace(
-                f'<text x="95.0"', '<text x="95.0" text-anchor="start"'
+                '<text x="95.0"', '<text x="95.0" text-anchor="start"'
             )
         )
         definition_y += max(28, len(lines) * 18 + 8)

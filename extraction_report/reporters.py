@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import shutil
 from io import BytesIO
-from typing import Iterable
 
 import pymupdf as fitz
 from PIL import Image

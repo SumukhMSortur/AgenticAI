@@ -1,9 +1,15 @@
 services:
   learnlens:
-    build: .
+    build:
+      context: .
+      args:
+        INSTALL_LOCAL_DEPS: "true"
     ports:
-      - "${LEARNLENS_PORT:-8501}:8501"
+      - "127.0.0.1:${LEARNLENS_PORT:-8501}:8501"
     environment:
+      LEARNLENS_ENV: local
+      LEARNLENS_START_OFFLINE: "1"
+      PORT: "8501"
       OLLAMA_HOST: http://host.docker.internal:11434
       LEARNLENS_OLLAMA_MODEL: ${LEARNLENS_OLLAMA_MODEL:-llama3.2:1b}
       LEARNLENS_OLLAMA_VISION_MODEL: ${LEARNLENS_OLLAMA_VISION_MODEL:-llava:7b}

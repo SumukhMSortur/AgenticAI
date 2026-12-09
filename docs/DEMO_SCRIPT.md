@@ -2,88 +2,24 @@
 
 ## Setup
 
-1. Start Ollama:
-   ```powershell
-   ollama serve
-   ```
-2. Start the app:
-   ```powershell
-   .venv\Scripts\python.exe -m streamlit run app.py --server.port 8502
-   ```
-3. Open http://localhost:8502.
+Start Ollama or configure the online engine. On Windows, run the app from the LearnLens checkout.
 
-## 3-Minute Flow
+```powershell
+.venv\Scripts\python.exe -m streamlit run app.py --server.port 8502
+```
 
-### 0:00-0:25 — Opening
-Say: “LearnLens turns course files into grounded tutoring, practice and visuals.”
+Open [the local app](http://localhost:8502). Expand the sidebar to show which AI engine is selected.
 
-Show:
-- The four groups: **Upload**, **Learn**, **Practice**, **Progress**
-- The compact sidebar status
+## Demo flow
 
-### 0:25-0:55 — Load Demo
-Click **Load demo files** in the sidebar.
+| Time | Show |
+| --- | --- |
+| 0:00–0:30 | Choose **Try with sample files**. Show the ready summary for two files, eight slides, and two pages. |
+| 0:30–1:00 | Open **File details** and enable the extraction reports. Show where the text came from in the PDF or PowerPoint. |
+| 1:00–1:40 | Choose **Continue to Ask & Learn** and click **What does k-means minimize?** Open a citation to show the original passage. |
+| 1:40–2:20 | Choose **Practice** and start a question. Submit an answer and show the feedback, source, and next difficulty. |
+| 2:20–3:00 | Choose **My Progress** and point out the recommended next topic. Return to **Ask & Learn** to show that the conversation is still there. |
 
-Say: “The demo bundle loads one PDF, one PPTX, one dendrogram image and one lecture video.”
+Open **Advanced / Developer** and choose **Visual studio** if you have time to show a generated visual.
 
-Expected:
-- PDF: two pages
-- PPTX: eight slides
-- Image: one dendrogram
-- Video: timestamped transcript segments
-
-### 0:55-1:35 — Extraction Transparency
-Open **Upload > PDF**, **Slides**, **Image** and **Video**.
-
-Say: “The report shows exactly what was parsed and chunked.”
-
-Show a PDF page, a slide, the image text beside its preview, and a video timestamp.
-
-### 1:35-2:15 — Tutor
-Open **Learn > Unified Tutor**.
-
-Click one suggested question:
-
-- “What is hierarchical clustering?”
-- “How should a dendrogram be read?”
-- “How is hierarchical clustering different from K-Means?”
-
-Say: “The answer uses uploaded sources and displays clickable citations.”
-
-### 2:15-2:40 — Visual Studio
-Open **Learn > Visual Studio**.
-
-The demo structure should already be cached. Generate or inspect:
-
-- Concept map
-- Flowchart
-- Revision sheet
-- Lesson storyboard
-
-Say: “These visuals are rendered from validated structure, not raw model-generated SVG.”
-
-### 2:40-3:00 — Practice and Close
-Open **Practice > Adaptive Assessment** and start one question.
-Open **Progress > Mastery Dashboard**.
-
-Close with the offline/local engine status and cite that assessment and mastery
-state remain local.
-
-## Backup Plan
-
-- If Ollama is slow, switch to **Offline** and use short questions.
-- If Gemini quota/rate limit appears, the app should fall back to Ollama.
-- If transcription is slow, show the cached PDF/PPTX and pre-generated visual
-  instead of replaying the video.
-- If the browser reloads unexpectedly, use the **Load demo files** button
-  first, then continue from Tutor.
-- Keep the screenshot set in `docs/screenshots/` as a fallback. Do not improvise
-  if a live action fails.
-
-## Known Limitations
-
-- OCR is optional and depends on Tesseract.
-- PPT embedded chart text and PDF equations may not be fully interpreted.
-- Local 1B JSON/visual generation can be weaker than Gemini.
-- Live Gemini mode depends on key and network.
-- The demo’s safest mode is Offline with the preloaded demo bundle.
+See the [UX walkthrough](ux_walkthrough.md) for the full click path and screenshots.
