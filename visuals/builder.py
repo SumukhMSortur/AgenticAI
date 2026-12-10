@@ -62,6 +62,8 @@ def build_visual(
     topic: str,
     items: list[str],
     llm_generate: Callable[[str], str] | None = None,
+    source_text: str = "",
+    strict: bool = False,
 ) -> dict[str, Any]:
     deterministic = {
         "concept": deterministic_concept,
@@ -71,6 +73,10 @@ def build_visual(
     }[kind]
     fallback = deterministic(topic, items)
     if llm_generate is None:
+        if strict:
+            raise ValueError(
+                "A text model is required to generate a source-grounded visual."
+            )
         return fallback
 
     schema_hint = {
@@ -79,13 +85,23 @@ def build_visual(
         "revision": '{"topic":"...","definitions":["..."],"rule":"...","remember":["...","...","..."],"example":"..."}',
         "storyboard": '{"scenes":[{"script":"...","visual":"..."}]}',
     }[kind]
+    source_context = (
+        source_text.strip()
+        if source_text.strip()
+        else "\n".join(items[:12])
+    )
     prompt = (
         f"Return one valid JSON object only for a {kind} visual.\n"
         f"Topic: {topic}\n"
-        f"Source concepts: {json.dumps(items[:12], ensure_ascii=False)}\n"
+        f"Source text (use only this evidence):\n{source_context}\n"
+        f"Extracted key concepts: {json.dumps(items[:12], ensure_ascii=False)}\n"
         f"JSON schema: {schema_hint}\n"
-        "Use at most 12 nodes/scenes, labels of 4 words or fewer when possible, "
-        "and only information supported by the source concepts."
+        "Use at most 12 nodes/scenes. Labels must be 4 words or fewer when possible. "
+        "Only use relationships and process order stated or directly implied by the source text. "
+        "Do not invent a decision. Concept-map edges must have specific relationship labels "
+        "such as 'requires', 'produces', 'measures', or 'precedes'; do not use 'includes'. "
+        "For flowcharts, use 'decision' only when the source has a real condition and set "
+        "'decision' to the yes/no branch meaning; otherwise use 'process'."
     )
     for _ in range(2):
         try:
@@ -100,4 +116,9 @@ def build_visual(
             return validate_storyboard(data)
         except Exception:
             prompt += "\nRepair: return valid JSON only, with no Markdown or comments."
+    if strict:
+        raise ValueError(
+            "Visual generation failed after two attempts: the model did not return "
+            "valid JSON grounded in the uploaded source."
+        )
     return fallback

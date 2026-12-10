@@ -4547,6 +4547,11 @@ def render_visual_studio():
     )
 
     source_items, _ = build_unified_knowledge_base()
+    source_text = "\n\n".join(
+        str(item.get("text", "")).strip()
+        for item in source_items
+        if str(item.get("text", "")).strip()
+    )
     source_citations = list(dict.fromkeys(
         str(item.get("citation", "")).strip()
         for item in source_items
@@ -4583,24 +4588,28 @@ def render_visual_studio():
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 flow = build_visual(
                     "flow",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 revision = build_visual(
                     "revision",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 storyboard = build_visual(
                     "storyboard",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
 
             st.session_state.visual_structures = {

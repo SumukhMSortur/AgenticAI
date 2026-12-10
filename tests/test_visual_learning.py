@@ -15,7 +15,11 @@ from visuals.renderer import (
     render_flowchart,
     render_revision_sheet,
 )
-from visuals.schema import repair_json, validate_nodes_edges
+from visuals.schema import (
+    repair_json,
+    validate_flowchart,
+    validate_nodes_edges,
+)
 
 
 class VisualLearningTests(unittest.TestCase):
@@ -43,6 +47,48 @@ class VisualLearningTests(unittest.TestCase):
     def test_structured_visual_schema_rejects_bad_data(self):
         with self.assertRaises(ValueError):
             validate_nodes_edges({"nodes": [], "edges": []})
+
+    def test_visual_generation_uses_source_text_and_strict_mode_rejects_fallback(self):
+        prompts = []
+        result = build_visual(
+            "revision",
+            "Photosynthesis",
+            ["light", "water"],
+            llm_generate=lambda prompt: (
+                prompts.append(prompt)
+                or '{"topic":"Photosynthesis","definitions":[],"rule":"Use light",'
+                '"remember":[],"example":"Plants use light."}'
+            ),
+            source_text="Plants use light and water to make glucose.",
+        )
+        self.assertEqual(result["topic"], "Photosynthesis")
+        self.assertIn("Plants use light and water", prompts[0])
+        self.assertIn("Do not invent a decision", prompts[0])
+
+        with self.assertRaisesRegex(ValueError, "valid JSON grounded"):
+            build_visual(
+                "revision",
+                "Photosynthesis",
+                ["light"],
+                llm_generate=lambda _prompt: "not JSON",
+                source_text="Plants use light.",
+                strict=True,
+            )
+
+    def test_flowchart_shape_is_normalized_and_decision_branches_are_labeled(self):
+        flow = validate_flowchart({
+            "steps": [
+                {"label": "Start", "shape": "start"},
+                {"label": "Enough light?", "shape": "decision", "decision": "stop"},
+                {"label": "Finish", "shape": "end"},
+            ]
+        })
+        flow["steps"][1]["decision"] = "<stop>"
+        flow["steps"][0]["shape"] = "unexpected"
+        self.assertEqual(flow["steps"][0]["shape"], "process")
+        rendered = render_flowchart(flow, "Photosynthesis", "Source: PDF")
+        self.assertIn("Yes · continue", rendered)
+        self.assertIn("No · &lt;stop&gt;", rendered)
 
     def test_json_repair_and_svg_renderers(self):
         data = repair_json(
