@@ -6,9 +6,13 @@ import math
 import hashlib
 import time
 import tempfile
+import sqlite3
 import unicodedata
+from contextlib import closing
 from datetime import datetime
+from importlib.util import find_spec
 from io import BytesIO
+from pathlib import Path
 from difflib import SequenceMatcher
 
 import json
@@ -19,17 +23,17 @@ import pymupdf as fitz
 import numpy as np
 import streamlit as st
 from dotenv import load_dotenv
-from openai import AsyncOpenAI
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from local_ai import (
+    DEFAULT_HOST,
     LocalAIError,
     LocalVideoTranscriber,
     OllamaLocalAI,
     feature_hash_embedding
 )
-from persistence import DEFAULT_STATE, SQLiteStateStore
+from persistence import DEFAULT_STATE, SQLiteStateStore, export_progress, parse_progress
 from knowledge_graph import build_knowledge_graph
 from learning_recovery import build_recovery_plan
 from agent_workflow import plan_learning_query, verify_retrieved_sources
@@ -43,13 +47,6 @@ from offline_evaluation import (
     reciprocal_rank,
     source_matches,
 )
-from visual_learning import (
-    generate_concept_map,
-    generate_flowchart,
-    generate_narrated_lesson_script,
-    generate_revision_infographic,
-    generate_explainer_video,
-)
 from visuals.builder import build_visual
 from visuals.renderer import (
     render_concept_map,
@@ -57,53 +54,45 @@ from visuals.renderer import (
     render_revision_sheet,
     render_storyboard_svg,
 )
-from reference_resources import (
-    _reference_topics,
-    matching_catalog_videos,
-    youtube_search_url,
-)
-from llm_router import HybridClient, render_mode_selector
-from ui.theme import GLOBAL_CSS as PHASE_ONE_CSS
-from ui.components import hero as render_hero
-from ui.components import stepper as render_stepper
+from reference_resources import _reference_topics
+from youtube_recommendations import build_context
+from ui.video_recommendations import render_recommendations
+from llm_router import HybridClient, MODES, OFFLINE, ONLINE, ProviderError, hosted_mode
+from ui.offline_setup import render_offline_setup
+from ui.theme import GLOBAL_CSS
 from assessment_fallback import build_deterministic_assessment_question
-from ingestion.pipeline import STAGES as EXTRACTION_STAGES
+from ingestion.pipeline import PresentationTooLarge, check_presentation_size
 from extraction_report.reporters import (
     build_pdf_report,
     build_pptx_report,
     build_image_report,
 )
 from extraction_report.viewers import (
-    render_knowledge_structure,
     render_pdf_report,
     render_pptx_report,
     render_image_report,
-    render_source_summary,
     render_video_report,
 )
-from ragas.llms import llm_factory
-import asyncio
-from ragas.embeddings.base import BaseRagasEmbedding
-from ragas.metrics.collections import (
-    Faithfulness,
-    AnswerRelevancy,
-    ContextPrecision,
-    ContextRecall
-)
+from uuid import uuid4
 
 # ---------------------------------------------------
 # SETTINGS
 # ---------------------------------------------------
 
 load_dotenv()
+HOSTED = hosted_mode()
 
-LOCAL_AI = OllamaLocalAI()
+LOCAL_AI = OllamaLocalAI(
+    model=None if HOSTED else st.session_state.get("selected_ollama_model"),
+    host=DEFAULT_HOST if HOSTED else None,
+)
 LOCAL_TRANSCRIBER = LocalVideoTranscriber()
 GENERATION_MODEL = LOCAL_AI.model
 EMBEDDING_MODEL = "local-feature-hash"
 EMBEDDING_DIMENSION = 768
 
 
+HOSTED_PRESENTATION_LIMIT = 256 * 1024 * 1024
 CHUNK_SIZE = 1200
 CHUNK_OVERLAP = 200
 TOP_K = 4
@@ -119,7 +108,8 @@ HYBRID_LEXICAL_WEIGHT = 0.30
 st.set_page_config(
     page_title="LearnLens AI",
     page_icon="🎓",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="collapsed",
 )
 
 # ---------------------------------------------------
@@ -129,230 +119,7 @@ st.set_page_config(
 # with native Streamlit elements (never injected into HTML).
 # ---------------------------------------------------
 
-GLOBAL_CSS = """
-<style>
-:root {
-    --ll-navy: #0B1B3F;
-    --ll-indigo: #4F46E5;
-    --ll-violet: #7C3AED;
-    --ll-cyan: #06B6D4;
-    --ll-muted: #64748B;
-    --ll-line: rgba(79, 70, 229, 0.14);
-    --ll-tint: rgba(79, 70, 229, 0.045);
-}
-
-/* Layout */
-[data-testid="stMainBlockContainer"] {
-    max-width: 1180px;
-    padding-top: 1.6rem;
-    padding-bottom: 4rem;
-}
-
-/* Typography */
-h1, h2, h3, h4 { letter-spacing: -0.01em; }
-[data-testid="stHeading"] h3 {
-    font-size: 1.2rem;
-    font-weight: 700;
-    padding-top: 0.6rem;
-}
-[data-testid="stCaptionContainer"] { color: var(--ll-muted); }
-
-/* Hero */
-.ll-hero {
-    position: relative;
-    overflow: hidden;
-    border-radius: 18px;
-    padding: 28px 32px 22px 32px;
-    margin-bottom: 0.9rem;
-    background: linear-gradient(135deg, #0B1B3F 0%, #1E1B4B 58%, #312E81 100%);
-    color: #F8FAFC;
-}
-.ll-hero-title {
-    font-size: clamp(1.7rem, 3vw, 2.35rem);
-    font-weight: 800;
-    line-height: 1.15;
-    color: #FFFFFF;
-}
-.ll-hero-tagline {
-    margin-top: 0.35rem;
-    font-size: 1.05rem;
-    font-weight: 600;
-    color: #C7D2FE;
-}
-.ll-hero-copy {
-    margin: 0.55rem 0 0.9rem 0;
-    max-width: 720px;
-    color: #CBD5E1;
-    font-size: 0.97rem;
-}
-.ll-chip {
-    display: inline-block;
-    margin: 0 6px 6px 0;
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #E0E7FF;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-}
-.ll-chip-cyan {
-    color: #CFFAFE;
-    border-color: rgba(103, 232, 249, 0.45);
-}
-.ll-powered {
-    position: absolute;
-    top: 16px;
-    right: 22px;
-    font-size: 0.75rem;
-    color: #A5B4FC;
-}
-@media (max-width: 700px) {
-    .ll-hero { padding: 22px 20px 16px 20px; }
-    .ll-powered { position: static; display: block; margin-bottom: 8px; }
-}
-
-/* Section headers */
-.ll-section { margin: 0.2rem 0 0.8rem 0; }
-.ll-section-title { font-size: 1.45rem; font-weight: 750; line-height: 1.25; }
-.ll-section-sub { margin-top: 3px; font-size: 0.95rem; color: var(--ll-muted); }
-.ll-eyebrow {
-    margin: 0.2rem 0 0.25rem 0;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-    color: var(--ll-indigo);
-}
-
-/* Tabs as compact navigation */
-[data-testid="stTabs"] [data-baseweb="tab-list"] {
-    gap: 4px;
-    padding: 4px;
-    border-radius: 12px;
-    background: var(--ll-tint);
-    border: 1px solid var(--ll-line);
-    overflow-x: auto;
-    flex-wrap: nowrap;
-    scrollbar-width: thin;
-}
-[data-testid="stTabs"] button[role="tab"] {
-    height: auto;
-    padding: 6px 12px;
-    border-radius: 9px;
-    white-space: nowrap;
-}
-[data-testid="stTabs"] button[role="tab"] p {
-    font-size: 0.88rem;
-    font-weight: 600;
-}
-[data-testid="stTabs"] button[role="tab"][aria-selected="true"] {
-    background: #FFFFFF;
-    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.14);
-}
-[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p {
-    color: var(--ll-indigo);
-}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"],
-[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
-[data-testid="stTabs"] [data-baseweb="tab-panel"] { padding-top: 1.1rem; }
-
-/* Metric cards */
-[data-testid="stMetric"] {
-    padding: 12px 14px;
-    border-radius: 12px;
-    background: var(--ll-tint);
-    border: 1px solid var(--ll-line);
-}
-[data-testid="stMetricLabel"] p {
-    font-size: 0.74rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--ll-muted);
-    white-space: normal;
-}
-[data-testid="stMetricValue"] {
-    font-size: 1.35rem;
-    font-weight: 750;
-}
-[data-testid="stMetricValue"] > div {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.25;
-}
-
-/* Buttons */
-.stButton > button {
-    border-radius: 10px;
-    font-weight: 600;
-    transition: box-shadow 0.15s ease;
-}
-.stButton > button[kind="primary"],
-button[data-testid="stBaseButton-primary"] {
-    border: none;
-    color: #FFFFFF;
-    background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
-}
-.stButton > button[kind="primary"]:hover,
-button[data-testid="stBaseButton-primary"]:hover {
-    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.32);
-}
-
-/* Expanders, uploaders, alerts */
-[data-testid="stExpander"] details {
-    border-radius: 12px;
-    border: 1px solid var(--ll-line);
-}
-[data-testid="stExpander"] summary p { font-weight: 600; }
-[data-testid="stFileUploaderDropzone"] {
-    border-radius: 12px;
-    border: 1.5px dashed rgba(79, 70, 229, 0.38);
-    background: var(--ll-tint);
-}
-[data-testid="stAlertContainer"] { border-radius: 12px; }
-
-/* Cards: any container whose key starts with "card_" */
-[class*="st-key-card_"] {
-    padding: 1rem 1.1rem;
-    border-radius: 16px;
-    background: var(--ll-tint);
-    border: 1px solid var(--ll-line);
-}
-.st-key-card_tutor_answer {
-    border-left: 4px solid var(--ll-indigo);
-}
-.st-key-card_tutor_refusal {
-    border-left: 4px solid var(--ll-cyan);
-    background: rgba(6, 182, 212, 0.07);
-    border-color: rgba(6, 182, 212, 0.30);
-}
-[class*="st-key-card_question"] [role="radiogroup"] { gap: 6px; }
-[class*="st-key-card_question"] [role="radiogroup"] label {
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border: 1px solid var(--ll-line);
-}
-[class*="st-key-card_misconception"] {
-    border-left: 4px solid #F59E0B;
-}
-.st-key-card_synthetic {
-    border: 1px dashed rgba(124, 58, 237, 0.45);
-    background: rgba(124, 58, 237, 0.05);
-}
-
-/* Sidebar */
-[data-testid="stSidebar"] {
-    border-right: 1px solid rgba(15, 23, 42, 0.06);
-}
-[data-testid="stSidebar"] [data-testid="stMetric"] { padding: 8px 10px; }
-[data-testid="stSidebar"] [data-testid="stMetricValue"] { font-size: 1.1rem; }
-</style>
-"""
-
-st.markdown(GLOBAL_CSS, unsafe_allow_html=True)
-st.markdown(PHASE_ONE_CSS, unsafe_allow_html=True)
+st.html(GLOBAL_CSS)
 
 
 def html_text(text):
@@ -428,44 +195,9 @@ def status_badges(labels):
 # HERO
 # ---------------------------------------------------
 
-LOCAL_MODEL_STATUS = LOCAL_AI.status()
 vision_model_name = os.getenv(
     "LEARNLENS_OLLAMA_VISION_MODEL",
     "llava:7b"
-)
-engine_name = (
-    "Gemini"
-    if st.session_state.get("ai_mode", "").startswith(("Online", "Auto"))
-    else "Ollama"
-)
-render_hero([
-    f"Engine: {engine_name}",
-    f"Model: {LOCAL_AI.model}",
-    f"Vision: {vision_model_name}",
-    "Status: " + (
-        "Ready"
-        if LOCAL_MODEL_STATUS["model_installed"]
-        else "Unavailable"
-    ),
-])
-
-has_material = any(
-    key in st.session_state
-    and st.session_state.get(key)
-    for key in ("chunks", "slide_chunks", "video_chunks")
-)
-completed_steps = {1} if has_material else set()
-current_step = 2 if has_material else 1
-render_stepper(current_step=current_step, completed_steps=completed_steps)
-
-st.markdown("**First-run checklist**")
-check_pdf = "✅" if has_material else "○"
-check_profile = "✅" if st.session_state.get(
-    "learner_profile", {}
-).get("diagnostic_completed") else "○"
-st.caption(
-    f"{check_pdf} Upload material   "
-    f"{check_profile} Complete the 3-question diagnostic"
 )
 
 
@@ -564,19 +296,25 @@ class _LocalModelMethods:
     def generate_content(self, model, contents, config=None):
         return generate_local_content(model, contents, config)
 
+    def generate_content_stream(self, model, contents):
+        yield from LOCAL_AI.stream(_content_to_text(contents))
+
     def embed_content(self, model, contents, config=None):
         return embed_local_content(contents)
 
 
 offline_client = SimpleNamespace(models=_LocalModelMethods())
-client = HybridClient(offline_client)
+client = HybridClient(offline_client, offline_model=LOCAL_AI.model, hosted=HOSTED, offline_health=LOCAL_AI.status)
+LOCAL_MODEL_STATUS = client.offline.health()
 
 
 # ---------------------------------------------------
 # PERSISTENT LEARNER STATE
 # ---------------------------------------------------
 
-STATE_STORE = SQLiteStateStore()
+if HOSTED and "hosted_profile_id" not in st.session_state:
+    st.session_state.hosted_profile_id = uuid4().hex
+STATE_STORE = SQLiteStateStore(profile_id=st.session_state.get("hosted_profile_id"))
 LEGACY_LEARNER_STATE_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "learner_state.json"
@@ -584,61 +322,13 @@ LEGACY_LEARNER_STATE_FILE = os.path.join(
 
 
 def save_learner_state():
-
-    state_data = {
-        "learner_profile": st.session_state.get(
-            "learner_profile", DEFAULT_STATE["learner_profile"]
-        ),
-        "quiz_score": st.session_state.get(
-            "quiz_score",
-            0
-        ),
-        "quiz_total": st.session_state.get(
-            "quiz_total",
-            0
-        ),
-        "quiz_difficulty": st.session_state.get(
-            "quiz_difficulty",
-            "Medium"
-        ),
-        "quiz_correct_streak": st.session_state.get(
-            "quiz_correct_streak",
-            0
-        ),
-        "quiz_question_number": st.session_state.get(
-            "quiz_question_number",
-            0
-        ),
-        "topic_performance": st.session_state.get(
-            "topic_performance",
-            {}
-        ),
-        "quiz_history": st.session_state.get(
-            "quiz_history",
-            []
-        ),
-        "learner_mastery": st.session_state.get(
-            "learner_mastery",
-            {}
-        ),
-        "conversation_counts": st.session_state.get(
-            "conversation_counts",
-            {}
-        )
-    }
-
+    state_data = {key: st.session_state.get(key, default) for key, default in DEFAULT_STATE.items()}
     try:
         STATE_STORE.save(state_data)
+        st.session_state.pop("progress_storage_unavailable", None)
         return True
-
-    except Exception as e:
-
-        st.warning(
-            "Learner progress could not be saved to SQLite "
-            f"({type(e).__name__}). "
-            "It is kept for this session."
-        )
-
+    except (OSError, ValueError, sqlite3.Error):
+        st.session_state.progress_storage_unavailable = True
         return False
 
 
@@ -646,7 +336,7 @@ def load_learner_state():
     try:
         state_data = STATE_STORE.load()
         if state_data is None:
-            if not os.path.exists(LEGACY_LEARNER_STATE_FILE):
+            if HOSTED or not os.path.exists(LEGACY_LEARNER_STATE_FILE):
                 return
             with open(
                 LEGACY_LEARNER_STATE_FILE,
@@ -710,9 +400,8 @@ def load_learner_state():
         st.session_state.last_answer_correct = False
         st.session_state.last_feedback = ""
 
-    except Exception as e:
-
-        st.warning(f"Saved SQLite learner state could not be loaded: {e}")
+    except (OSError, ValueError, sqlite3.Error):
+        st.session_state.progress_storage_unavailable = True
 
 
 if "persistent_state_loaded" not in st.session_state:
@@ -941,55 +630,52 @@ def extract_pdf_chunks(files):
     file_infos = []
 
     for file_name, file_bytes in files:
-        document = fitz.open(
-            stream=file_bytes,
-            filetype="pdf"
-        )
+        with fitz.open(stream=file_bytes, filetype="pdf") as document:
 
-        file_infos.append({
-            "name": file_name,
-            "pages": len(document)
-        })
+            file_infos.append({
+                "name": file_name,
+                "pages": len(document)
+            })
 
-        for page_number, page in enumerate(document):
-            page_text = page.get_text("text").strip()
+            for page_number, page in enumerate(document):
+                page_text = page.get_text("text").strip()
 
-            page_images = extract_pdf_page_images(
-                document,
-                page
-            )
-
-            if not page_text:
-
-                if not page_images:
-                    continue
-
-                # Keep a visible marker; the local text model cannot inspect it.
-                page_text = (
-                    f"Page {page_number + 1} contains "
-                    "visual content (figure/image) with "
-                    "little or no extractable text."
+                page_images = extract_pdf_page_images(
+                    document,
+                    page
                 )
 
-            full_text_parts.append(
-                f"\n===== {file_name} / Page {page_number + 1} =====\n"
-                + page_text
-            )
+                if not page_text:
 
-            page_chunks = split_text(
-                page_text,
-                CHUNK_SIZE,
-                CHUNK_OVERLAP
-            )
+                    if not page_images:
+                        continue
 
-            for chunk_number, chunk_text in enumerate(page_chunks):
-                chunks.append({
-                    "text": chunk_text,
-                    "file": file_name,
-                    "page": page_number + 1,
-                    "chunk": chunk_number + 1,
-                    "images": page_images
-                })
+                    # Keep a visible marker; the local text model cannot inspect it.
+                    page_text = (
+                        f"Page {page_number + 1} contains "
+                        "visual content (figure/image) with "
+                        "little or no extractable text."
+                    )
+
+                full_text_parts.append(
+                    f"\n===== {file_name} / Page {page_number + 1} =====\n"
+                    + page_text
+                )
+
+                page_chunks = split_text(
+                    page_text,
+                    CHUNK_SIZE,
+                    CHUNK_OVERLAP
+                )
+
+                for chunk_number, chunk_text in enumerate(page_chunks):
+                    chunks.append({
+                        "text": chunk_text,
+                        "file": file_name,
+                        "page": page_number + 1,
+                        "chunk": chunk_number + 1,
+                        "images": page_images
+                    })
 
     return chunks, "\n".join(full_text_parts), file_infos
 
@@ -1096,6 +782,9 @@ def prepare_local_video(uploaded_video):
     ):
         return st.session_state.video_file_path
 
+    previous_path = st.session_state.get("video_file_path")
+    if previous_path:
+        Path(previous_path).unlink(missing_ok=True)
     suffix = os.path.splitext(uploaded_video.name)[1] or ".mp4"
     temp_file = tempfile.NamedTemporaryFile(
         delete=False,
@@ -1218,7 +907,14 @@ def create_video_knowledge_chunks(video_ref, video_name):
             model_size
         )
         if cached_chunks:
-            return cached_chunks
+            return [
+                {
+                    **chunk,
+                    "file": video_name,
+                    "citation": f"[{video_name}, {chunk['start']} - {chunk['end']}]",
+                }
+                for chunk in cached_chunks
+            ]
 
     transcript = LOCAL_TRANSCRIBER.transcribe(video_ref)
     chunks = []
@@ -1335,12 +1031,11 @@ def extract_pptx_slides(file_name, file_bytes):
                 charts += 1
 
         try:
-            notes_frame = slide.notes_slide.notes_text_frame
-            speaker_notes = " ".join(
-                line.strip()
-                for line in notes_frame.text.splitlines()
-                if line.strip()
-            )
+            if slide.has_notes_slide:
+                notes_frame = slide.notes_slide.notes_text_frame
+                speaker_notes = " ".join(
+                    line.strip() for line in notes_frame.text.splitlines() if line.strip()
+                )
         except Exception:
             speaker_notes = ""
 
@@ -1649,29 +1344,42 @@ def retrieve_unified_sources(
     return results
 
 
-def answer_unified_question(
-    question,
-    retrieved_sources,
-    learner_profile=None,
-    topic_performance=None
-):
-    
+QUESTION_FILLER_WORDS = frozenset(
+    "a an and are about can could describe did do does explain for from how i in "
+    "is it me of on or please should show tell that the their they this to "
+    "was were what when where which who why will with would you your".split()
+)
 
-    if learner_profile is None:
-        learner_profile = {}
 
-    if topic_performance is None:
-        topic_performance = {}
-
-    query_plan = plan_learning_query(question)
-    question = query_plan["question"]
-    decision = verify_retrieved_sources(
-        retrieved_sources,
-        MINIMUM_RETRIEVAL_SCORE
+def has_question_terms_in_sources(question, sources):
+    terms = set(re.findall(r"\w+", question.casefold())) - QUESTION_FILLER_WORDS
+    return any(
+        terms.intersection(re.findall(r"\w+", source["text"].casefold()))
+        for source in sources
     )
-    if not decision.accepted_sources:
+
+
+def grounded_sources(question, sources):
+    question = plan_learning_query(question)["question"]
+    decision = verify_retrieved_sources(sources, MINIMUM_RETRIEVAL_SCORE)
+    if not has_question_terms_in_sources(question, decision.accepted_sources):
+        return []
+    return decision.accepted_sources
+
+
+def answer_unified_question(question, retrieved_sources, learner_profile=None, topic_performance=None):
+    sources = grounded_sources(question, retrieved_sources)
+    if not sources:
         return REFUSAL_MESSAGE
-    retrieved_sources = decision.accepted_sources
+    contents = build_tutor_prompt(question, sources, learner_profile, topic_performance)
+    response = client.models.generate_content(model=GENERATION_MODEL, contents=contents)
+    return ensure_retrieved_citations(response.text, [source["citation"] for source in sources])
+
+
+def build_tutor_prompt(question, retrieved_sources, learner_profile=None, topic_performance=None):
+    learner_profile = learner_profile or {}
+    topic_performance = topic_performance or {}
+    question = plan_learning_query(question)["question"]
 
     learner_level = learner_profile.get(
         "level",
@@ -1893,8 +1601,8 @@ STRICT GROUNDING RULES:
 
 1. Answer ONLY using the retrieved material.
 2. Never invent course information.
-3. Keep the answer concise (1-3 direct sentences). Do not greet
-   the student or add analogies/examples absent from the source.
+3. Follow the requested answer style. Do not greet the student
+   or add analogies/examples absent from the source.
 4. If the material does not contain enough information,
    clearly say:
    "This information was not found in the uploaded learning materials."
@@ -1902,7 +1610,7 @@ STRICT GROUNDING RULES:
    QUESTION below (an English question gets an English
    answer), even if the retrieved material or the learning
    goal is in another language. Only the refusal sentence
-   in rule 3 is always written exactly as given.
+   in rule 4 is always written exactly as given.
 6. Every important claim must contain its source citation.
 7. Preserve the exact citation supplied below.
 8. PDF sources must cite page numbers.
@@ -1921,52 +1629,8 @@ STUDENT QUESTION:
 Answer in the language of the student question above.
 """
 
-    contents = [
-        prompt
-    ]
+    return [prompt]
 
-    # Include images from relevant slides and PDF pages
-    # (max 2 per slide/page, each page sent once).
-    contents.extend(
-        collect_source_image_parts(
-            retrieved_sources,
-            source_types=("slide", "pdf"),
-            max_per_source=2
-        )
-    )
-
-    response = client.models.generate_content(
-        model=GENERATION_MODEL,
-        contents=contents
-    )
-
-    return ensure_retrieved_citations(
-        response.text,
-        [source["citation"] for source in retrieved_sources]
-    )
-
-class LocalRagasEmbeddings(
-    BaseRagasEmbedding
-):
-
-    def embed_text(
-        self,
-        text,
-        **kwargs
-    ):
-
-        return feature_hash_embedding(text)
-
-    async def aembed_text(
-        self,
-        text,
-        **kwargs
-    ):
-
-        return await asyncio.to_thread(
-            self.embed_text,
-            text
-        )
 
 def run_ragas_evaluation(
     question,
@@ -1974,6 +1638,19 @@ def run_ragas_evaluation(
     retrieved_contexts,
     reference_answer
 ):
+
+    import asyncio
+    from openai import AsyncOpenAI
+    from ragas.embeddings.base import BaseRagasEmbedding
+    from ragas.llms import llm_factory
+    from ragas.metrics.collections import AnswerRelevancy, ContextPrecision, ContextRecall, Faithfulness
+
+    class LocalRagasEmbeddings(BaseRagasEmbedding):
+        def embed_text(self, text, **kwargs):
+            return feature_hash_embedding(text)
+
+        async def aembed_text(self, text, **kwargs):
+            return await asyncio.to_thread(self.embed_text, text)
 
     ragas_client = AsyncOpenAI(
         api_key="ollama-local",
@@ -4469,7 +4146,7 @@ def get_knowledge_tags_cache():
         dict
     ):
         st.session_state.knowledge_tags_cache = (
-            load_knowledge_tags()
+            {} if HOSTED else load_knowledge_tags()
         )
 
     return st.session_state.knowledge_tags_cache
@@ -4702,7 +4379,8 @@ KNOWLEDGE UNITS:
 
                 tagged_count += 1
 
-            write_json_file(KNOWLEDGE_TAGS_FILE, cache)
+            if not HOSTED:
+                write_json_file(KNOWLEDGE_TAGS_FILE, cache)
 
         except Exception:
 
@@ -4733,7 +4411,7 @@ def auto_tag_knowledge_items(items):
 
     if not st.session_state.get(
         "auto_tagging_enabled",
-        True
+        not HOSTED
     ):
         return 0, 0
 
@@ -4785,163 +4463,37 @@ def auto_tag_knowledge_items(items):
 
 
 # ---------------------------------------------------
-# TABS
+# LEARNING VIEWS
 # ---------------------------------------------------
 
-# ---------------------------------------------------
-# 4-STEP WORKFLOW NAVIGATION
-# ---------------------------------------------------
-tab_upload, tab_learn, tab_practice, tab_progress = st.tabs([
-    "Upload",
-    "Learn",
-    "Practice",
-    "Progress",
-])
-
-with tab_upload:
-    tab1, tab6, tab2, tab5 = st.tabs([
-        "PDF",
-        "Slides",
-        "Image",
-        "Video",
-    ])
-
-with tab_learn:
-    tab7, tab10, tab11 = st.tabs([
-        "Unified Tutor",
-        "Visual Studio",
-        "Reference Videos",
-    ])
-
-with tab11:
-    section_header(
-        "Reference Videos",
-        "Find YouTube videos for topics in the material you uploaded.",
-        eyebrow="Learn · External references",
+def rewrite_video_queries(prompt):
+    response = client.models.generate_content(
+        model=GENERATION_MODEL, contents=prompt, config={"response_mime_type": "application/json"},
     )
-    reference_path = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        "samples",
-        "reference_videos.json",
+    return response.text
+
+
+def render_progress_videos():
+    items, vectors = build_unified_knowledge_base()
+    mastery = st.session_state.learner_mastery
+    weak = [topic for topic in sorted(mastery, key=mastery.get) if mastery[topic] < 0.75]
+    options = weak or [entry["topic"] for entry in _reference_topics(items)]
+
+    if not options:
+        st.info("Add learning materials or complete practice to find videos for a topic.")
+        return
+
+    selected = st.selectbox(
+        "Topic to review", options, format_func=lambda name: name.replace("_", " "),
+        key="progress_video_topic",
     )
-    try:
-        with open(reference_path, "r", encoding="utf-8") as reference_file:
-            reference_data = json.load(reference_file)
-        catalog_videos = reference_data.get("videos", [])
-        reference_items, _ = build_unified_knowledge_base()
-        sources_by_key = {}
-        for item in reference_items:
-            file_name = str(item.get("file", "")).strip()
-            source_type = str(item.get("source_type", "source")).strip()
-            if not file_name:
-                continue
-            source_key = (source_type, file_name)
-            sources_by_key.setdefault(source_key, []).append(item)
+    topic = selected.replace("_", " ")
+    sources = retrieve_unified_sources(topic, items, vectors, min(4, len(items))) if items else []
+    context = build_context(topic, "", sources, st.session_state.get("learner_profile", {}))
+    render_recommendations(context, "progress", rewrite_video_queries)
 
-        source_keys = list(sources_by_key)
-        if not source_keys:
-            st.info(
-                "Upload and process a PDF, slide deck, or video first. "
-                "Reference searches will be built from that material."
-            )
-        else:
-            source_labels = [
-                f"{file_name} ({source_type.upper()})"
-                for source_type, file_name in source_keys
-            ]
-            selected_source_label = st.selectbox(
-                "Uploaded source",
-                source_labels,
-                key="reference_video_source",
-            )
-            source_index = source_labels.index(selected_source_label)
-            source_key = source_keys[source_index]
-            source_items = sources_by_key[source_key]
-            topic_options = _reference_topics(source_items)
 
-            if not topic_options:
-                st.info(
-                    "I couldn't find a section heading in this upload. "
-                    "Enter a topic from the document to search for related videos."
-                )
-                topic_options = [{"topic": "Enter a topic", "citations": []}]
-
-            topic_labels = [option["topic"] for option in topic_options]
-            selected_topic = st.selectbox(
-                "Topic from this source",
-                topic_labels,
-                key=f"reference_topic_{abs(hash(source_key))}",
-            )
-            topic_option = next(
-                option for option in topic_options
-                if option["topic"] == selected_topic
-            )
-            query = st.text_input(
-                "YouTube search",
-                value=(
-                    "" if selected_topic == "Enter a topic"
-                    else f"{selected_topic} tutorial"
-                ),
-                key=f"reference_query_{abs(hash(source_key))}",
-            )
-
-            if query.strip():
-                st.link_button(
-                    f"Find videos about {selected_topic}",
-                    youtube_search_url(query.strip()),
-                    type="primary",
-                )
-                st.caption(
-                    "This search is based on the selected upload. YouTube's "
-                    "results may change; check that each video matches your course."
-                )
-            else:
-                st.info("Enter a topic from the uploaded source to find videos.")
-
-            if topic_option["citations"]:
-                st.caption(
-                    "Topic found in: "
-                    + " · ".join(topic_option["citations"][:6])
-                )
-
-            matching_videos = matching_catalog_videos(
-                selected_topic,
-                catalog_videos,
-            )
-            if matching_videos:
-                st.markdown("#### Curated links matching this topic")
-                for video in matching_videos:
-                    with st.container(key=f"reference_{hash(video['url'])}"):
-                        st.markdown(
-                            f"**[{html_text(video['title'])}]({video['url']})**"
-                        )
-                        st.caption(
-                            f"{video['channel']} · {video['duration']} · "
-                            f"{video['licence_status']}"
-                        )
-                        st.write(video["why_useful"])
-    except Exception as reference_error:
-        st.warning(
-            "Reference videos could not be loaded: "
-            + describe_api_error(reference_error)
-        )
-
-with tab_practice:
-    tab3, tab9 = st.tabs([
-        "Adaptive Assessment",
-        "Evaluation",
-    ])
-
-with tab_progress:
-    tab8, tab4 = st.tabs([
-        "Learner Profile",
-        "Mastery Dashboard",
-    ])
-# ===================================================
-# VISUAL LEARNING STUDIO
-# ===================================================
-
-with tab10:
+def render_visual_studio():
     section_header(
         "🎨 Visual Learning Studio",
         "Generate readable diagrams from your extracted learning sources.",
@@ -4995,6 +4547,11 @@ with tab10:
     )
 
     source_items, _ = build_unified_knowledge_base()
+    source_text = "\n\n".join(
+        str(item.get("text", "")).strip()
+        for item in source_items
+        if str(item.get("text", "")).strip()
+    )
     source_citations = list(dict.fromkeys(
         str(item.get("citation", "")).strip()
         for item in source_items
@@ -5031,24 +4588,28 @@ with tab10:
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 flow = build_visual(
                     "flow",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 revision = build_visual(
                     "revision",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
                 storyboard = build_visual(
                     "storyboard",
                     visual_topic,
                     selected_items,
                     llm_generate=generate_structured_json,
+                    source_text=source_text,
                 )
 
             st.session_state.visual_structures = {
@@ -5133,23 +4694,7 @@ with tab10:
 # TAB 1 - PDF RAG
 # ===================================================
 
-with tab1:
-
-    section_header(
-        "📄 PDF Learning Materials",
-        "Upload textbooks, notes or lecture PDFs. LearnLens indexes "
-        "the text and relevant figures for cited answers.",
-        eyebrow="Step 2 · Learning materials"
-    )
-
-    with st.container(key="card_upload_pdf"):
-
-        uploaded_files = st.file_uploader(
-            "Upload PDF learning materials",
-            type=["pdf"],
-            accept_multiple_files=True,
-            key="pdf_uploader"
-        )
+def render_pdf_material(uploaded_files, show_details):
 
     if uploaded_files:
 
@@ -5170,8 +4715,7 @@ with tab1:
             # Do not call the embedding API again on every
             # rerun after a failure; retry only on request.
             st.error(
-                "The PDF index could not be created: "
-                + pdf_failure.get("message", "")
+                "The PDF couldn't be read. Check that the file opens and contains readable text, then retry or replace it."
             )
 
             if st.button("Retry PDF processing", key="retry_pdf_index"):
@@ -5183,7 +4727,7 @@ with tab1:
             or st.session_state.document_signature != signature
         ):
 
-            with st.status("Processing PDF learning materials", expanded=True) as status:
+            with st.status("Processing PDF learning materials", expanded=False) as status:
                 try:
                     status.update(label="Uploaded · checking PDF files", state="running")
                     status.write("Uploaded")
@@ -5207,11 +4751,6 @@ with tab1:
                     st.session_state.embeddings = embeddings
                     st.session_state.full_text = full_text
                     st.session_state.file_infos = file_infos
-                    st.session_state.pdf_extraction_reports = [
-                        build_pdf_report(file_name, file_bytes)
-                        for file_name, file_bytes in uploaded_data
-                    ]
-                    st.session_state.pdf_report_signature = signature
                     status.update(label="PDF processing ready", state="complete")
 
                 except Exception as e:
@@ -5237,7 +4776,7 @@ with tab1:
             and "chunks" in st.session_state
         )
 
-        if pdf_index_ready:
+        if show_details and pdf_index_ready:
 
             chunks = st.session_state.chunks
             embeddings = st.session_state.embeddings
@@ -5258,6 +4797,15 @@ with tab1:
                 f"{pdf_figure_count} figure(s)",
                 f"Embeddings ready ({embeddings.shape[1]}-d)"
             ])
+
+            if st.session_state.get("pdf_report_signature") != signature:
+                try:
+                    reports = [build_pdf_report(name, data) for name, data in uploaded_data]
+                except Exception:
+                    reports = []
+                    st.warning("The detailed PDF report could not be built. The indexed text is ready to use.")
+                st.session_state.pdf_extraction_reports = reports
+                st.session_state.pdf_report_signature = signature
 
             for report in st.session_state.get("pdf_extraction_reports", []):
                 render_pdf_report(report, location="upload")
@@ -5419,13 +4967,7 @@ STUDENT QUESTION:
                     except Exception as e:
                         st.error(f"An error occurred: {describe_api_error(e)}")
 
-    elif not st.session_state.get("demo_files_loaded"):
-
-        st.info(
-            "No PDF uploaded yet. Drop one or more PDFs above — "
-            "they join the shared knowledge base used by the "
-            "Unified Tutor and Adaptive Assessment."
-        )
+    else:
 
         # Uploader emptied: remove the PDF part of the
         # knowledge base so stale material is not used.
@@ -5435,7 +4977,9 @@ STUDENT QUESTION:
             "embeddings",
             "full_text",
             "file_infos",
-            "pdf_index_failure"
+            "pdf_index_failure",
+            "pdf_extraction_reports",
+            "pdf_report_signature",
         ):
             st.session_state.pop(stale_key, None)
 
@@ -5444,7 +4988,7 @@ STUDENT QUESTION:
 # TAB 2 - IMAGE UNDERSTANDING
 # ===================================================
 
-with tab2:
+def render_image_tools():
 
     section_header(
         "🖼️ Image Understanding",
@@ -5561,14 +5105,10 @@ with tab2:
 # TAB 3 - ADAPTIVE ASSESSMENT
 # ===================================================
 
-with tab3:
+def render_practice():
 
-    section_header(
-        "🧠 Adaptive Assessment",
-        "Verified, source-grounded questions from your learning "
-        "materials. Difficulty adapts to your answers.",
-        eyebrow="Step 5 · Practice"
-    )
+    st.header("Practice")
+    st.caption("Answer one question at a time. The next question adapts to how you did.")
 
     unified_items, unified_vectors = (
         build_unified_knowledge_base()
@@ -5620,10 +5160,6 @@ with tab3:
         # ASSESSMENT SETTINGS
         # -------------------------------------------
 
-        st.subheader(
-            "⚙️ Assessment Settings"
-        )
-
         available_types = {
             item["source_type"]
             for item in unified_items
@@ -5651,98 +5187,27 @@ with tab3:
                 "Video"
             )
 
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            source_scope = st.selectbox(
-                "Assessment source",
-                source_options,
-                key="assessment_source"
+        with st.expander("Practice options"):
+            col1, col2 = st.columns(2)
+            with col1:
+                source_scope = st.selectbox(
+                    "Source", source_options, key="assessment_source",
+                )
+            with col2:
+                question_type = st.selectbox(
+                    "Question type", ["MCQ", "Short Answer", "Numerical"],
+                    format_func=lambda value: "Multiple choice" if value == "MCQ" else value,
+                    key="assessment_type",
+                )
+            topic_scope = st.text_input(
+                "Topic (optional)", placeholder="For example, clustering",
+                key="assessment_topic",
             )
 
-        with col2:
-
-            question_type = st.selectbox(
-                "Question type",
-                [
-                    "MCQ",
-                    "Short Answer",
-                    "Numerical"
-                ],
-                key="assessment_type"
-            )
-
-        topic_scope = st.text_input(
-            "Topic or scope (optional)",
-            placeholder=(
-                "Example: Pandas, clustering, "
-                "distance measures..."
-            ),
-            key="assessment_topic"
-        )
-
-        st.caption(
-            "Question difficulty adapts automatically: 2 correct "
-            "answers in a row → harder, 1 wrong answer → easier. "
-            "Every question is checked by a second verifier pass "
-            "and cites its source."
-        )
-
-        st.divider()
-
-        # -------------------------------------------
-        # METRICS
-        # -------------------------------------------
-
-        accuracy = 0
-
-        if (
-            st.session_state.quiz_total
-            > 0
-        ):
-
-            accuracy = (
-                st.session_state.quiz_score
-                / st.session_state.quiz_total
-            ) * 100
-
-        metric1, metric2, metric3, metric4 = (
-            st.columns(4)
-        )
-
-        with metric1:
-
-            st.metric(
-                "Next Difficulty",
-                st.session_state.quiz_difficulty
-            )
-
-        with metric2:
-
-            st.metric(
-                "Question",
-                f"#{st.session_state.quiz_question_number}"
-                if st.session_state.quiz_question_number
-                else "—"
-            )
-
-        with metric3:
-
-            st.metric(
-                "Score",
-                f"{st.session_state.quiz_score}/"
-                f"{st.session_state.quiz_total}"
-            )
-
-        with metric4:
-
-            st.metric(
-                "Accuracy",
-                f"{accuracy:.0f}%"
-            )
-
-        st.divider()
+        if st.session_state.quiz_total:
+            st.caption(f"Score · {st.session_state.quiz_score} of {st.session_state.quiz_total} correct")
+        if st.session_state.quiz_question is None:
+            st.caption(f"Starting difficulty · {st.session_state.quiz_difficulty}")
 
         # -------------------------------------------
         # START
@@ -5754,7 +5219,7 @@ with tab3:
         ):
 
             if st.button(
-                "Start Assessment",
+                "Start practice",
                 type="primary"
             ):
 
@@ -5783,12 +5248,10 @@ with tab3:
 
                     st.rerun()
 
-                except Exception as e:
-
-                    st.error(
-                        f"Assessment question could not "
-                        f"be created: {describe_api_error(e)}"
-                    )
+                except ProviderError as error:
+                    st.error(str(error))
+                except Exception:
+                    st.error("A practice question couldn't be created. Try again with a broader topic or a different source.")
 
         else:
 
@@ -5812,7 +5275,8 @@ with tab3:
                     )
 
                     st.badge(
-                        question_data["question_type"],
+                        "Multiple choice" if question_data["question_type"] == "MCQ"
+                        else question_data["question_type"],
                         color="blue"
                     )
 
@@ -5824,60 +5288,19 @@ with tab3:
                     "#### " + str(question_data["question"])
                 )
 
-            student_answer = None
-
-            # ---------------------------------------
-            # MCQ
-            # ---------------------------------------
-
-            if (
-                question_data[
-                    "question_type"
-                ]
-                == "MCQ"
-            ):
-
-                student_answer = question_card.radio(
-                    "Choose your answer:",
-                    question_data[
-                        "options"
-                    ],
-                    index=None,
-                    key=(
-                        "assessment_answer_"
-                        + str(
-                            st.session_state.quiz_question_number
-                        )
-                    ),
-                    disabled=(
-                        st.session_state.quiz_answered
-                    )
-                )
-
-            # ---------------------------------------
-            # SHORT ANSWER / NUMERICAL
-            # ---------------------------------------
-
-            else:
-
-                student_answer = question_card.text_input(
-                    "Your answer:",
-                    key=(
-                        "assessment_text_answer_"
-                        + str(
-                            st.session_state.quiz_question_number
-                        )
-                    ),
-                    disabled=(
-                        st.session_state.quiz_answered
-                    )
-                )
-
-            # ---------------------------------------
-            # SUBMIT ANSWER
-            # ---------------------------------------
-
             if not st.session_state.quiz_answered:
+                question_number = st.session_state.quiz_question_number
+                if question_data["question_type"] == "MCQ":
+                    student_answer = question_card.radio(
+                        "Choose your answer",
+                        question_data["options"],
+                        index=None,
+                        key=f"assessment_answer_{question_number}",
+                    )
+                else:
+                    student_answer = question_card.text_input(
+                        "Your answer", key=f"assessment_text_answer_{question_number}",
+                    )
 
                 if st.button(
                     "Submit Answer",
@@ -6016,6 +5439,8 @@ with tab3:
 
                             st.rerun()
 
+                        except ProviderError as error:
+                            st.error(str(error))
                         except Exception as e:
 
                             st.error(
@@ -6027,6 +5452,9 @@ with tab3:
             # ---------------------------------------
 
             else:
+                if st.session_state.quiz_history:
+                    st.caption("Your answer")
+                    st.text(str(st.session_state.quiz_history[-1].get("student_answer", "")))
 
                 if (
                     st.session_state.last_answer_correct
@@ -6075,7 +5503,7 @@ with tab3:
                 # -----------------------------------
 
                 if st.button(
-                    "Next Question ➜",
+                    "Next question",
                     type="primary"
                 ):
 
@@ -6104,12 +5532,10 @@ with tab3:
 
                         st.rerun()
 
-                    except Exception as e:
-
-                        st.error(
-                            f"Next question could not "
-                            f"be created: {describe_api_error(e)}"
-                        )
+                    except ProviderError as error:
+                        st.error(str(error))
+                    except Exception:
+                        st.error("The next question couldn't be created. Try again with a broader topic or a different source.")
 
         # -------------------------------------------
         # TOPIC PERFORMANCE
@@ -6125,7 +5551,7 @@ with tab3:
             st.divider()
 
             with st.expander(
-                "📊 Topic Performance — full view in 📊 Mastery Dashboard"
+                "Practice results by topic"
             ):
 
                 for topic, stats in (
@@ -6168,7 +5594,7 @@ with tab3:
 # TAB 4 - MASTERY DASHBOARD
 # ===================================================
 
-with tab4:
+def render_mastery_details():
 
     section_header(
         "📊 Mastery Dashboard",
@@ -6679,50 +6105,12 @@ with tab4:
 # TAB 5 - VIDEO UNDERSTANDING
 # ===================================================
 
-with tab5:
-
-    section_header(
-        "🎞️ Video Learning Materials",
-        "Transcribe lecture videos locally with Faster-Whisper and ask "
-        "grounded questions using timestamped transcript segments.",
-        eyebrow="Step 2 · Learning materials"
-    )
-
-    with st.container(key="card_upload_video"):
-
-        uploaded_video = st.file_uploader(
-            "Upload an educational video",
-            type=[
-                "mp4",
-                "mov",
-                "avi",
-                "mpeg",
-                "mpg",
-                "webm",
-                "wmv"
-            ],
-            key="video_uploader"
-        )
+def render_video_material(uploaded_video, show_details):
 
     if uploaded_video:
 
-        video_col, _ = st.columns([3, 2])
-
-        with video_col:
-
-            st.video(
-                uploaded_video.getvalue()
-            )
-
-        st.caption(
-            f"File: {uploaded_video.name}"
-        )
-
-        # -------------------------------------------
-        # ADD VIDEO TO KNOWLEDGE BASE
-        # -------------------------------------------
-
         video_ref = None
+        video_key = create_file_signature([(uploaded_video.name, uploaded_video.getvalue())])
 
         video_failure = st.session_state.get(
             "video_kb_failure"
@@ -6730,13 +6118,12 @@ with tab5:
 
         if (
             video_failure
-            and video_failure.get("name") == uploaded_video.name
+            and video_failure.get("signature") == video_key
         ):
 
             # Do not repeat processing after a failure; retry only on request.
             st.error(
-                "Video could not be added to the knowledge base: "
-                + video_failure.get("message", "")
+                "The video couldn't be transcribed. Check that it has clear speech and try again."
             )
 
             if st.button(
@@ -6750,7 +6137,7 @@ with tab5:
 
             try:
 
-                with st.status("Processing video", expanded=True) as status:
+                with st.status("Processing video", expanded=False) as status:
                     status.write("Uploaded")
                     video_ref = prepare_local_video(
                         uploaded_video
@@ -6759,8 +6146,7 @@ with tab5:
 
                     if (
                         "video_chunks" not in st.session_state
-                        or st.session_state.get("video_kb_name")
-                        != uploaded_video.name
+                        or st.session_state.get("video_index_signature") != video_key
                     ):
                         status.write("Extracted")
                         status.write("Cleaned")
@@ -6785,6 +6171,7 @@ with tab5:
                         status.write("Chunked")
                         status.write("Embedded")
 
+                        st.session_state.video_index_signature = video_key
                         st.session_state.video_chunks = (
                             video_chunks
                         )
@@ -6808,14 +6195,15 @@ with tab5:
                         )
                         status.update(label="Video processing ready", state="complete")
 
-                        st.rerun()
 
                 if (
-                    "video_chunks" in st.session_state
+                    show_details
+                    and "video_chunks" in st.session_state
                     and st.session_state.get("video_kb_name")
                     == uploaded_video.name
                 ):
 
+                    st.video(uploaded_video.getvalue())
                     status_badges([
                         "Video processed locally",
                         f"{len(st.session_state.video_chunks)} "
@@ -6858,79 +6246,75 @@ with tab5:
                     st.session_state.pop(stale_key, None)
 
                 st.session_state.video_kb_failure = {
-                    "name": uploaded_video.name,
+                    "signature": video_key,
                     "message": describe_api_error(e)
                 }
 
                 st.rerun()
 
-        st.divider()
+        if show_details:
+            st.divider()
 
-        # -------------------------------------------
-        # VIDEO QUESTION
-        # -------------------------------------------
+            # -------------------------------------------
+            # VIDEO QUESTION
+            # -------------------------------------------
 
-        st.subheader(
-            "💬 Ask About This Video"
-        )
+            st.subheader(
+                "💬 Ask About This Video"
+            )
 
-        video_question = st.text_input(
-            "Ask a question about the video:",
-            key="video_question"
-        )
+            video_question = st.text_input(
+                "Ask a question about the video:",
+                key="video_question"
+            )
 
-        if st.button(
-            "Ask Video",
-            type="primary",
-            key="ask_video"
-        ):
+            if st.button(
+                "Ask Video",
+                type="primary",
+                key="ask_video"
+            ):
 
-            if not video_question.strip():
+                if not video_question.strip():
 
-                st.warning(
-                    "Please enter a question."
-                )
-
-            elif video_ref is None:
-
-                st.warning(
-                    "The video is not ready. Use "
-                    "\"Retry video processing\" above first."
-                )
-
-            else:
-
-                try:
-
-                    with st.spinner(
-                        "Analyzing video…"
-                    ):
-
-                        answer = (
-                            answer_video_question(
-                                video_ref,
-                                video_question
-                            )
-                        )
-
-                    with st.container(key="card_video_answer"):
-
-                        eyebrow_label("Answer")
-
-                        st.write(answer)
-
-                except Exception as e:
-
-                    st.error(
-                        f"Video analysis failed: {describe_api_error(e)}"
+                    st.warning(
+                        "Please enter a question."
                     )
 
-    elif not st.session_state.get("demo_files_loaded"):
+                elif video_ref is None:
 
-        st.info(
-            "Upload a lecture video. Transcription runs locally and may take "
-            "a few minutes on CPU."
-        )
+                    st.warning(
+                        "The video is not ready. Use "
+                        "\"Retry video processing\" above first."
+                    )
+
+                else:
+
+                    try:
+
+                        with st.spinner(
+                            "Analyzing video…"
+                        ):
+
+                            answer = (
+                                answer_video_question(
+                                    video_ref,
+                                    video_question
+                                )
+                            )
+
+                        with st.container(key="card_video_answer"):
+
+                            eyebrow_label("Answer")
+
+                            st.write(answer)
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Video analysis failed: {describe_api_error(e)}"
+                        )
+
+    else:
 
         # Uploader emptied: remove the video part of the
         # knowledge base so stale material is not used.
@@ -6940,7 +6324,9 @@ with tab5:
             "video_kb_name",
             "video_kb_failure",
             "video_file_path",
-            "video_signature"
+            "video_signature",
+            "video_index_signature",
+            "video_extraction_report",
         ):
             stale_value = st.session_state.pop(stale_key, None)
             if (
@@ -6954,34 +6340,15 @@ with tab5:
 # TAB 6 - SLIDE UNDERSTANDING
 # ===================================================
 
-with tab6:
-
-    section_header(
-        "📽️ Slide Learning Materials",
-        "Upload a PowerPoint deck. LearnLens indexes slide text, "
-        "tables and embedded images, and cites slide numbers.",
-        eyebrow="Step 2 · Learning materials"
-    )
-
-    with st.container(key="card_upload_slides"):
-
-        uploaded_pptx = st.file_uploader(
-            "Upload PowerPoint presentation",
-            type=["pptx"],
-            key="pptx_uploader"
-        )
+def render_slide_material(uploaded_pptx, show_details):
 
     if uploaded_pptx:
 
         pptx_bytes = uploaded_pptx.getvalue()
 
-        pptx_signature = hashlib.sha256(
-            pptx_bytes
-        ).hexdigest()
+        pptx_signature = create_file_signature([(uploaded_pptx.name, pptx_bytes)])
 
-        slides_failure = st.session_state.get(
-            "slides_index_failure"
-        )
+        slides_failure = st.session_state.get("slides_index_failure")
 
         if (
             slides_failure
@@ -6990,10 +6357,7 @@ with tab6:
 
             # Do not call the embedding API again on every
             # rerun after a failure; retry only on request.
-            st.error(
-                "Presentation could not be processed: "
-                + slides_failure.get("message", "")
-            )
+            st.error(slides_failure["message"])
 
             if st.button(
                 "Retry presentation processing",
@@ -7010,8 +6374,10 @@ with tab6:
         ):
 
             try:
-                with st.status("Processing PowerPoint presentation", expanded=True) as status:
+                with st.status("Processing PowerPoint presentation", expanded=False) as status:
                     status.write("Uploaded")
+                    if HOSTED:
+                        check_presentation_size(pptx_bytes, HOSTED_PRESENTATION_LIMIT)
                     slide_chunks = (
                         extract_pptx_slides(
                             uploaded_pptx.name,
@@ -7046,13 +6412,7 @@ with tab6:
                     st.session_state.slide_embeddings = (
                         slide_embeddings
                     )
-                    st.session_state.pptx_extraction_report = build_pptx_report(
-                        uploaded_pptx.name,
-                        pptx_bytes,
-                    )
                     status.update(label="PowerPoint processing ready", state="complete")
-
-                    st.rerun()
 
             except Exception as e:
 
@@ -7063,10 +6423,11 @@ with tab6:
                 ):
                     st.session_state.pop(stale_key, None)
 
-                st.session_state.slides_index_failure = {
-                    "signature": pptx_signature,
-                    "message": describe_api_error(e)
-                }
+                message = (
+                    str(e) if isinstance(e, PresentationTooLarge)
+                    else "The PowerPoint couldn't be read. Check that it opens and has slides, then retry or replace it."
+                )
+                st.session_state.slides_index_failure = {"signature": pptx_signature, "message": message}
 
                 st.rerun()
 
@@ -7076,7 +6437,7 @@ with tab6:
             and "slide_chunks" in st.session_state
         )
 
-        if slides_index_ready:
+        if show_details and slides_index_ready:
 
             slide_chunks = (
                 st.session_state.slide_chunks
@@ -7098,13 +6459,16 @@ with tab6:
                 "Embeddings ready"
             ])
 
-            render_pptx_report(
-                st.session_state.get(
-                    "pptx_extraction_report",
-                    build_pptx_report(uploaded_pptx.name, pptx_bytes),
-                ),
-                location="upload",
-            )
+            if st.session_state.get("pptx_report_signature") != pptx_signature:
+                try:
+                    report = build_pptx_report(uploaded_pptx.name, pptx_bytes)
+                except Exception:
+                    report = None
+                    st.warning("The detailed PowerPoint report could not be built. The indexed text is ready to use.")
+                st.session_state.pptx_extraction_report = report
+                st.session_state.pptx_report_signature = pptx_signature
+            if report := st.session_state.get("pptx_extraction_report"):
+                render_pptx_report(report, location="upload")
 
             with st.expander(
                 "📑 View extracted slide content"
@@ -7213,12 +6577,7 @@ with tab6:
                             f"Slide analysis failed: {describe_api_error(e)}"
                         )
 
-    elif not st.session_state.get("demo_files_loaded"):
-
-        st.info(
-            "No slides uploaded yet. Upload a .pptx deck. "
-            "The included benchmark demo uses Clustering_Lecture.pptx."
-        )
+    else:
 
         # Uploader emptied: remove the slide part of the
         # knowledge base so stale material is not used.
@@ -7226,7 +6585,9 @@ with tab6:
             "pptx_signature",
             "slide_chunks",
             "slide_embeddings",
-            "slides_index_failure"
+            "slides_index_failure",
+            "pptx_extraction_report",
+            "pptx_report_signature",
         ):
             st.session_state.pop(stale_key, None)
 
@@ -7234,668 +6595,357 @@ with tab6:
 # TAB 7 - UNIFIED MULTIMODAL TUTOR
 # ===================================================
 
-with tab7:
+def render_tutor():
 
-    section_header(
-        "🎓 Personalized Tutor",
-        "Ask questions across all of your uploaded learning materials.",
-        eyebrow="Step 4 · Grounded tutoring"
-    )
+    st.header("Ask & Learn")
+    st.caption("Ask a question about your material and open a citation to read the original passage.")
+    items, vectors = build_unified_knowledge_base()
+    if not items:
+        st.info("Add a PDF, presentation, or video to ask your first question.")
+        return
 
-    unified_items, unified_vectors = (
-        build_unified_knowledge_base()
-    )
+    messages = st.session_state.setdefault("tutor_history", [])
+    for index, message in enumerate(messages):
+        render_tutor_turn(message, index)
+    if st.session_state.pop("progress_save_warning", False):
+        st.warning("Your answer is ready. Progress from this question could not be saved.")
 
-    # -------------------------------------------
-    # AVAILABLE SOURCES
-    # -------------------------------------------
-
-    available_sources = set()
-
-    for item in unified_items:
-        available_sources.add(
-            item["source_type"]
+    topics = sorted({
+        topic["topic"] for topic in _reference_topics(items)
+        if topic.get("topic")
+    }, key=str.casefold)
+    topic_col, level_col = st.columns(2)
+    with topic_col:
+        topic = st.selectbox(
+            "Topic", topics, index=None, placeholder="Choose a topic",
+            disabled=not topics,
+            help="Pick a topic for a suggested question, or ask your own below.",
+        )
+    with level_col:
+        level = st.selectbox(
+            "Answer level", ["Simple", "Medium", "Detailed"], index=1,
+            help="Choose how much explanation you want in this answer.",
         )
 
-    source_labels = []
-
-    if "pdf" in available_sources:
-        source_labels.append("PDF")
-
-    if "slide" in available_sources:
-        source_labels.append("Slides")
-
-    if "video" in available_sources:
-        source_labels.append("Video")
-
-    tutor_profile = st.session_state.get(
-        "learner_profile",
-        {}
+    suggested_question = (
+        f"What are the key ideas about {topic}?"
+        if topic else st.session_state.get("sample_question")
     )
+    if suggested_question and st.button(suggested_question, key="ask_suggested"):
+        question = suggested_question
+    else:
+        question = None
+    with st.container():
+        typed_question = st.chat_input("Ask about your material", key="unified_question")
+    question = (typed_question or question or "").strip()
+    if not question:
+        return
 
+    with st.chat_message("user"):
+        st.text(question)
+
+    profile = dict(st.session_state.get("learner_profile", {}))
+    profile["explanation_style"] = {
+        "Simple": "Concise", "Medium": "Balanced", "Detailed": "Detailed",
+    }[level]
+    if level == "Simple":
+        profile["level"] = "Beginner"
+
+    with st.chat_message("assistant"):
+        display = st.empty()
+        try:
+            with st.spinner("Searching your material…"):
+                sources = retrieve_unified_sources(question, items, vectors, min(6, len(items)))
+                accepted = grounded_sources(question, sources)
+            if accepted:
+                citations = {source["citation"]: source["text"] for source in accepted}
+                render_tutor_sources(citations, label="Retrieved sources")
+                contents = build_tutor_prompt(question, accepted, profile, st.session_state.topic_performance)
+                display.caption("Waiting for the AI engine…")
+                partial = ""
+                with closing(client.models.generate_content_stream(model=GENERATION_MODEL, contents=contents)) as chunks:
+                    for chunk in chunks:
+                        partial += chunk
+                        display.markdown(partial + "▌")
+                answer = ensure_retrieved_citations(partial.strip(), citations)
+            else:
+                answer = REFUSAL_MESSAGE
+        except ProviderError as error:
+            display.error(str(error))
+            return
+        except Exception as error:
+            if is_quota_error(error):
+                display.error("The AI engine reached its request limit. Try again later or switch engines in the sidebar.")
+            else:
+                display.error("The answer couldn't be generated. Try again or switch engines in the sidebar.")
+            return
+
+    try:
+        if record_conversation_mastery(question, accepted, answer):
+            save_learner_state()
+    except Exception:
+        st.session_state.progress_save_warning = True
+    message = {
+        "question": question,
+        "answer": answer,
+        "sources": [] if is_refusal_answer(answer) else [
+            {"citation": source["citation"], "text": source["text"]}
+            for source in accepted
+        ],
+    }
+    if message["sources"]:
+        message["video_context"] = build_context(topic, question, accepted, profile)
+    messages.append(message)
+    st.rerun()
+
+
+def render_tutor_turn(message, index):
+    with st.chat_message("user"):
+        st.text(message["question"])
+    with st.chat_message("assistant"):
+        sources = {source["citation"]: source["text"] for source in message["sources"]}
+        answer = message["answer"]
+        suffix = "\n\nSources: " + "; ".join(sources)
+        if sources:
+            answer = answer.removesuffix(suffix)
+        st.markdown(answer)
+        if sources:
+            render_tutor_sources(sources)
+
+        if context := message.get("video_context"):
+            with st.expander("Watch to understand this better"):
+                render_recommendations(context, f"answer_{index}", rewrite_video_queries)
+
+
+def render_tutor_sources(sources, label="Sources"):
+    st.caption(label)
     with st.container(horizontal=True, gap="small"):
+        for citation, passage in sources.items():
+            with st.popover(citation.strip("[]")):
+                st.text(passage)
 
-        st.badge(
-            "Level: "
-            + str(tutor_profile.get("level", "Intermediate")),
-            icon=":material/school:",
-            color="violet"
-        )
 
-        st.badge(
-            "Style: "
-            + str(tutor_profile.get("explanation_style", "Balanced")),
-            icon=":material/tune:",
-            color="blue"
-        )
-
-        st.badge(
-            (
-                f"{len(unified_items)} knowledge units · "
-                + ", ".join(source_labels)
-            )
-            if unified_items
-            else "No learning materials yet",
-            icon=":material/library_books:",
-            color="green" if unified_items else "gray"
-        )
-
-        st.badge(
-            "Grounded mode",
-            icon=":material/verified_user:",
-            color="gray"
-        )
-
+def render_knowledge_tools():
+    unified_items, _ = build_unified_knowledge_base()
     if not unified_items:
+        st.info("Add material to organize it into topics.")
+        return
+
+    tagged_units = sum(
+        1 for item in unified_items
+        if item.get("tagged")
+    )
+
+    untagged_units = (
+        len(unified_items) - tagged_units
+    )
+
+    structure_items = [
+        item for item in unified_items
+        if item.get("tagged")
+        or str(item.get("topic", "")).strip()
+    ]
+
+    structure_topics = {}
+
+    for item in structure_items:
+
+        structure_topic = (
+            source_topic_tag(item) or "Untitled topic"
+        )
+
+        structure_topics.setdefault(
+            structure_topic,
+            []
+        ).append(item)
+
+    ks_col1, ks_col2 = st.columns(2)
+
+    with ks_col1:
+
+        st.metric(
+            "Tagged Units",
+            f"{tagged_units} / {len(unified_items)}"
+        )
+
+    with ks_col2:
+
+        st.metric(
+            "Topics",
+            len(structure_topics)
+        )
+
+    st.caption(
+        "Topics, key concepts, and prerequisites help organize your material. "
+        + ("Hosted tags stay in this session." if HOSTED else "Local tags are saved in knowledge_tags.json.")
+    )
+
+    st.toggle(
+        "Auto-tag missing units when they are used",
+        value=not HOSTED,
+        key="auto_tagging_enabled",
+        help=(
+            "When on, the tutor and the assessment tag only "
+            "the few untagged passages used in questions (at "
+            "most one batched local-model call). Turn off to save "
+            "local processing time; tagging then happens only via the "
+            "button below."
+        )
+    )
+
+    if untagged_units:
+
+        if st.button(
+            f"Generate tags for all {untagged_units} "
+            "untagged unit(s)",
+            key="generate_knowledge_tags"
+        ):
+
+            tag_progress = st.progress(
+                0.0,
+                text="Building knowledge structure…"
+            )
+
+            def update_tag_progress(done, total):
+                tag_progress.progress(
+                    done / total if total else 1.0,
+                    text=(
+                        f"Tagged batch: {done} / "
+                        f"{total} units"
+                    )
+                )
+
+            (
+                tagged_count,
+                failed_count,
+                pending_count
+            ) = tag_knowledge_items(
+                unified_items,
+                update_tag_progress
+            )
+
+            if failed_count:
+
+                st.session_state.knowledge_tag_message = (
+                    f"Tagged {tagged_count} unit(s); "
+                    f"{failed_count} could not be tagged "
+                    "(the tutor still works without tags)."
+                )
+
+            else:
+
+                st.session_state.knowledge_tag_message = (
+                    f"Tagged {tagged_count} unit(s)."
+                )
+
+            st.rerun()
+
+    if st.session_state.get("knowledge_tag_message"):
 
         st.info(
-            "No learning materials yet. Upload a PDF (📄 PDF RAG), "
-            "a presentation (📽️ Slide Understanding) or a video "
-            "(🎞️ Video Understanding) first — everything joins "
-            "this shared knowledge base."
+            st.session_state.pop(
+                "knowledge_tag_message"
+            )
+        )
+
+    if not structure_topics:
+
+        st.info(
+            "Generate knowledge structure to organize your "
+            "uploaded learning materials into topics, concepts "
+            "and prerequisites."
         )
 
     else:
 
-        # ---------------------------------------
-        # ASK
-        # ---------------------------------------
+        graph = build_knowledge_graph(structure_items)
+        graph_col1, graph_col2 = st.columns(2)
+        with graph_col1:
+            st.metric("Graph nodes", len(graph["nodes"]))
+        with graph_col2:
+            st.metric("Graph relationships", len(graph["edges"]))
 
-        with st.container(key="card_tutor_ask"):
-
-            question_col, scope_col = st.columns(
-                [3, 1],
-                vertical_alignment="bottom"
-            )
-
-            with question_col:
-                tutor_topics = list(dict.fromkeys(
-                    str(item.get("topic", "")).strip()
-                    or str(item.get("subtopic", "")).strip()
-                    for item in unified_items
-                    if str(item.get("topic", "")).strip()
-                    or str(item.get("subtopic", "")).strip()
-                ))[:3]
-                tutor_topic_text = tutor_topics[0] if tutor_topics else "your material"
-                tutor_placeholder = f"Ask about {tutor_topic_text}, an example, or a key definition..."
-
-                question = st.text_input(
-                    "Ask LearnLens a question:",
-                    placeholder=tutor_placeholder,
-                    key="unified_question"
-                )
-
-                suggested_questions = list(
-                    st.session_state.get("demo_questions", [])
-                )
-                if not suggested_questions:
-                    suggested_questions = []
-                    for topic in tutor_topics[:3]:
-                        suggested_questions.append(
-                            f"What are the key ideas about {topic}?"
-                        )
-                        suggested_questions.append(
-                            f"Give me an example of {topic}."
-                        )
-                if suggested_questions:
-                    st.caption("Suggested questions")
-                    for row_start in range(0, len(suggested_questions), 3):
-                        row = suggested_questions[
-                            row_start:row_start + 3
-                        ]
-                        suggestion_cols = st.columns(len(row))
-                        for suggestion_index, (col, suggestion) in enumerate(
-                            zip(suggestion_cols, row)
-                        ):
-                            def select_suggested_question(
-                                selected_question=suggestion,
-                            ):
-                                st.session_state[
-                                    "unified_question"
-                                ] = selected_question
-
-                            col.button(
-                                suggestion,
-                                key=(
-                                    "suggested_question_"
-                                    f"{row_start + suggestion_index}"
-                                ),
-                                use_container_width=True,
-                                on_click=select_suggested_question,
-                            )
-
-            with scope_col:
-
-                search_scope = st.selectbox(
-                    "Search scope",
+        with st.expander("View prerequisite and concept relationships"):
+            if graph["edges"]:
+                st.dataframe(
                     [
-                        "All Materials",
-                        "PDF",
-                        "Slides",
-                        "Video"
+                        {
+                            "From": next(
+                                node["label"]
+                                for node in graph["nodes"]
+                                if node["id"] == edge["source"]
+                            ),
+                            "Relationship": edge["relation"],
+                            "To": next(
+                                node["label"]
+                                for node in graph["nodes"]
+                                if node["id"] == edge["target"]
+                            ),
+                        }
+                        for edge in graph["edges"]
                     ],
-                    key="unified_scope"
+                    hide_index=True,
+                    use_container_width=True
                 )
-
-            ask_clicked = st.button(
-                "Ask LearnLens",
-                type="primary",
-                key="ask_unified",
-                icon=":material/send:"
-            )
-
-            st.caption(
-                "Answers use only your uploaded learning materials and "
-                "cite page / slide / timestamp. Questions outside the "
-                "materials are declined instead of guessed."
-            )
-
-        if ask_clicked:
-
-            if not question.strip():
-
-                st.warning(
-                    "Please enter a question."
-                )
-
             else:
+                st.caption("No concept relationships are tagged yet.")
+        st.download_button(
+            "Download knowledge graph JSON",
+            data=json.dumps(graph, ensure_ascii=False, indent=2),
+            file_name="learnlens_knowledge_graph.json",
+            mime="application/json",
+            key="download_knowledge_graph"
+        )
 
-                filtered_items = []
-                filtered_vectors = []
+        selected_structure_topic = st.selectbox(
+            "Browse a topic",
+            sorted(structure_topics),
+            format_func=lambda name: (
+                f"{name} ({len(structure_topics[name])} units)"
+            ),
+            key="knowledge_topic_filter"
+        )
 
-                for index, item in enumerate(
-                    unified_items
-                ):
-
-                    include = False
-
-                    if search_scope == "All Materials":
-                        include = True
-
-                    elif (
-                        search_scope == "PDF"
-                        and item["source_type"] == "pdf"
-                    ):
-                        include = True
-
-                    elif (
-                        search_scope == "Slides"
-                        and item["source_type"] == "slide"
-                    ):
-                        include = True
-
-                    elif (
-                        search_scope == "Video"
-                        and item["source_type"] == "video"
-                    ):
-                        include = True
-
-                    if include:
-
-                        filtered_items.append(
-                            item
-                        )
-
-                        filtered_vectors.append(
-                            unified_vectors[index]
-                        )
-
-                if not filtered_items:
-
-                    st.warning(
-                        "No learning materials are available "
-                        "for the selected scope."
-                    )
-
-                else:
-
-                    filtered_vectors = np.array(
-                        filtered_vectors,
-                        dtype=np.float32
-                    )
-
-                    try:
-
-                        with st.spinner(
-                            "Searching learning materials…"
-                        ):
-
-                            retrieved_sources = (
-                                retrieve_unified_sources(
-                                    question,
-                                    filtered_items,
-                                    filtered_vectors,
-                                    min(
-                                        6,
-                                        len(filtered_items)
-                                    )
-                                )
-                            )
-
-                        with st.spinner(
-                            "Generating grounded answer…"
-                        ):
-
-                            answer = (
-                                answer_unified_question(
-                                    question,
-                                    retrieved_sources,
-                                    st.session_state.get(
-                                        "learner_profile",
-                                        {}
-                                    ),
-                                    st.session_state.get(
-                                        "topic_performance",
-                                        {}
-                                    )
-                                )
-                            )
-
-                        answer_refused = is_refusal_answer(answer)
-
-                        if answer_refused:
-
-                            # Hallucination control is a product
-                            # feature, shown calmly (not an error).
-                            with st.container(key="card_tutor_refusal"):
-
-                                st.markdown(
-                                    "**🔍 Not found in your learning "
-                                    "materials**"
-                                )
-
-                                st.write(answer)
-
-                                st.caption(
-                                    "LearnLens answers only from your "
-                                    "uploaded learning materials, so it "
-                                    "declines instead of guessing. The "
-                                    "learner model is not updated."
-                                )
-
-                        else:
-
-                            with st.container(key="card_tutor_answer"):
-
-                                eyebrow_label("Answer")
-
-                                st.write(answer)
-
-                        # ---------------------------
-                        # KNOWLEDGE TAGS FOR THE USED
-                        # SOURCES (only missing ones,
-                        # cached; never blocks answers)
-                        # ---------------------------
-
-                        if not answer_refused:
-
-                            with st.spinner(
-                                "Updating knowledge structure…"
-                            ):
-
-                                (
-                                    new_tag_count,
-                                    failed_tag_count
-                                ) = auto_tag_knowledge_items(
-                                    retrieved_sources
-                                )
-
-                            if new_tag_count:
-
-                                st.caption(
-                                    f"🧩 Tagged {new_tag_count} new "
-                                    "knowledge unit(s) (cached in "
-                                    "knowledge_tags.json)."
-                                )
-
-                            elif failed_tag_count:
-
-                                st.caption(
-                                    "🧩 Knowledge tags could not be "
-                                    "generated for these sources; the "
-                                    "file name is used as topic."
-                                )
-
-                        # ---------------------------
-                        # LEARNER MODEL UPDATE
-                        # (conversation-based heuristic
-                        # evidence, small EMA step)
-                        # ---------------------------
-
-                        try:
-
-                            conversation_update = (
-                                record_conversation_mastery(
-                                    question,
-                                    retrieved_sources,
-                                    answer
-                                )
-                            )
-
-                            if conversation_update:
-
-                                save_learner_state()
-
-                                st.caption(
-                                    "🧩 Learner model updated "
-                                    "(conversation heuristic): "
-                                    f"{conversation_update['topic']} → "
-                                    f"{conversation_update['mastery']:.2f}"
-                                    + (
-                                        " · difficulty signal detected"
-                                        if conversation_update[
-                                            "struggle"
-                                        ]
-                                        else ""
-                                    )
-                                )
-
-                        except Exception:
-
-                            # The answer is already shown;
-                            # a learner-model hiccup must not
-                            # break tutoring.
-                            pass
-
-                        # ---------------------------
-                        # SOURCES
-                        # ---------------------------
-
-                        eyebrow_label("Sources used")
-                        citation_cols = st.columns(
-                            min(4, max(1, len(retrieved_sources)))
-                        )
-                        for col, source in zip(citation_cols, retrieved_sources):
-                            if col.button(
-                                source["citation"],
-                                key=f"source_chip_{source['citation']}",
-                                use_container_width=True,
-                            ):
-                                st.session_state.requested_source_citation = (
-                                    source["citation"]
-                                )
-                                st.session_state.review_requested = True
-                                st.rerun()
-
-                        with st.expander(
-                            f"📚 Retrieved passages ({len(retrieved_sources)})"
-                        ):
-
-                            for source in retrieved_sources:
-
-                                st.markdown(
-                                    f"**{source['citation']}**"
-                                )
-
-                                st.caption(
-                                    f"Source type: "
-                                    f"{source['source_type']}"
-                                    + (
-                                        f" · Topic: {source_topic_tag(source)}"
-                                        if source_topic_tag(source)
-                                        else ""
-                                    )
-                                    + f" · Similarity: {source['score']:.3f}"
-                                )
-
-                                st.write(
-                                    source["text"]
-                                )
-
-                                st.divider()
-
-                    except Exception as e:
-
-                        st.error(
-                            f"Unified tutor failed: {describe_api_error(e)}"
-                        )
-
-        # ---------------------------------------
-        # KNOWLEDGE STRUCTURE
-        # ---------------------------------------
-
-        st.divider()
-
-        with st.expander("🧩 Knowledge Structure"):
-
-            tagged_units = sum(
-                1 for item in unified_items
-                if item.get("tagged")
+        for unit_index, unit in enumerate(
+            structure_topics.get(
+                selected_structure_topic,
+                []
             )
+        ):
 
-            untagged_units = (
-                len(unified_items) - tagged_units
-            )
+            with st.container(key=f"card_unit_{unit_index}"):
 
-            structure_items = [
-                item for item in unified_items
-                if item.get("tagged")
-                or str(item.get("topic", "")).strip()
-            ]
-
-            structure_topics = {}
-
-            for item in structure_items:
-
-                structure_topic = (
-                    source_topic_tag(item) or "Untitled topic"
+                st.markdown(
+                    f"**{unit['citation']}**"
                 )
 
-                structure_topics.setdefault(
-                    structure_topic,
-                    []
-                ).append(item)
+                if unit.get("subtopic"):
 
-            ks_col1, ks_col2 = st.columns(2)
-
-            with ks_col1:
-
-                st.metric(
-                    "Tagged Units",
-                    f"{tagged_units} / {len(unified_items)}"
-                )
-
-            with ks_col2:
-
-                st.metric(
-                    "Topics",
-                    len(structure_topics)
-                )
-
-            st.caption(
-                "Each unit gets a topic, subtopic, key concepts and "
-                "prerequisites. Tags are generated in batches of "
-                f"{KNOWLEDGE_TAG_BATCH_SIZE} units per local model call and "
-                "cached in knowledge_tags.json — cached units are never "
-                "re-tagged."
-            )
-
-            st.toggle(
-                "Auto-tag missing units when they are used",
-                value=True,
-                key="auto_tagging_enabled",
-                help=(
-                    "When on, the tutor and the assessment tag only "
-                    "the few untagged units they actually use (at "
-                    "most one batched local-model call). Turn off to save "
-                    "local processing time; tagging then happens only via the "
-                    "button below."
-                )
-            )
-
-            if untagged_units:
-
-                if st.button(
-                    f"Generate tags for all {untagged_units} "
-                    "untagged unit(s)",
-                    key="generate_knowledge_tags"
-                ):
-
-                    tag_progress = st.progress(
-                        0.0,
-                        text="Building knowledge structure…"
+                    st.caption(
+                        "Subtopic: " + str(unit["subtopic"])
                     )
 
-                    def update_tag_progress(done, total):
-                        tag_progress.progress(
-                            done / total if total else 1.0,
-                            text=(
-                                f"Tagged batch: {done} / "
-                                f"{total} units"
-                            )
-                        )
-
-                    (
-                        tagged_count,
-                        failed_count,
-                        pending_count
-                    ) = tag_knowledge_items(
-                        unified_items,
-                        update_tag_progress
-                    )
-
-                    if failed_count:
-
-                        st.session_state.knowledge_tag_message = (
-                            f"Tagged {tagged_count} unit(s); "
-                            f"{failed_count} could not be tagged "
-                            "(the tutor still works without tags)."
-                        )
-
-                    else:
-
-                        st.session_state.knowledge_tag_message = (
-                            f"Tagged {tagged_count} unit(s)."
-                        )
-
-                    st.rerun()
-
-            if st.session_state.get("knowledge_tag_message"):
-
-                st.info(
-                    st.session_state.pop(
-                        "knowledge_tag_message"
+                st.write(
+                    "Key concepts: "
+                    + (
+                        ", ".join(unit.get("key_concepts", []))
+                        or "—"
                     )
                 )
 
-            if not structure_topics:
-
-                st.info(
-                    "Generate knowledge structure to organize your "
-                    "uploaded learning materials into topics, concepts "
-                    "and prerequisites."
-                )
-
-            else:
-
-                graph = build_knowledge_graph(structure_items)
-                graph_col1, graph_col2 = st.columns(2)
-                with graph_col1:
-                    st.metric("Graph nodes", len(graph["nodes"]))
-                with graph_col2:
-                    st.metric("Graph relationships", len(graph["edges"]))
-
-                with st.expander("View prerequisite and concept relationships"):
-                    if graph["edges"]:
-                        st.dataframe(
-                            [
-                                {
-                                    "From": next(
-                                        node["label"]
-                                        for node in graph["nodes"]
-                                        if node["id"] == edge["source"]
-                                    ),
-                                    "Relationship": edge["relation"],
-                                    "To": next(
-                                        node["label"]
-                                        for node in graph["nodes"]
-                                        if node["id"] == edge["target"]
-                                    ),
-                                }
-                                for edge in graph["edges"]
-                            ],
-                            hide_index=True,
-                            use_container_width=True
-                        )
-                    else:
-                        st.caption("No concept relationships are tagged yet.")
-                st.download_button(
-                    "Download knowledge graph JSON",
-                    data=json.dumps(graph, ensure_ascii=False, indent=2),
-                    file_name="learnlens_knowledge_graph.json",
-                    mime="application/json",
-                    key="download_knowledge_graph"
-                )
-
-                selected_structure_topic = st.selectbox(
-                    "Browse a topic",
-                    sorted(structure_topics),
-                    format_func=lambda name: (
-                        f"{name} ({len(structure_topics[name])} units)"
-                    ),
-                    key="knowledge_topic_filter"
-                )
-
-                for unit_index, unit in enumerate(
-                    structure_topics.get(
-                        selected_structure_topic,
-                        []
+                st.write(
+                    "Prerequisites: "
+                    + (
+                        ", ".join(unit.get("prerequisites", []))
+                        or "—"
                     )
-                ):
-
-                    with st.container(key=f"card_unit_{unit_index}"):
-
-                        st.markdown(
-                            f"**{unit['citation']}**"
-                        )
-
-                        if unit.get("subtopic"):
-
-                            st.caption(
-                                "Subtopic: " + str(unit["subtopic"])
-                            )
-
-                        st.write(
-                            "Key concepts: "
-                            + (
-                                ", ".join(unit.get("key_concepts", []))
-                                or "—"
-                            )
-                        )
-
-                        st.write(
-                            "Prerequisites: "
-                            + (
-                                ", ".join(unit.get("prerequisites", []))
-                                or "—"
-                            )
-                        )
+                )
 
 # ===================================================
 # TAB 8 - LEARNER PROFILE / COLD START
 # ===================================================
 
-with tab8:
+def render_profile():
 
     section_header(
         "🧭 Learner Profile",
@@ -8599,7 +7649,7 @@ with tab8:
 # TAB 9 - SYSTEM EVALUATION
 # ===================================================
 
-with tab9:
+def render_evaluation():
 
     section_header(
         "🧪 Evaluation",
@@ -9614,284 +8664,305 @@ with tab9:
 # no API calls)
 # ===================================================
 
-with st.sidebar:
-    render_mode_selector(client)
-    st.divider()
-    st.markdown("### Learning Session")
 
-    if st.button(
-        "Load demo files",
-        type="primary",
-        width="stretch",
-        key="load_demo_files",
-    ):
-        demo_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "samples",
-            "demo",
-        )
+STUDY_STEPS = ("Add your material", "Ask & Learn", "Practice", "My Progress")
+VIDEO_TYPES = ("mp4", "mov", "avi", "mpeg", "mpg", "webm", "wmv")
+LOCAL_SETUP_URL = "https://github.com/FFrahul/LearnLens/blob/feature/learnlens-2.0/INSTALLATION_WINDOWS.md"
+
+
+def set_material_files(files, sample_question=None):
+    st.session_state.material_files = list(files)
+    st.session_state.sample_question = sample_question
+    st.session_state.pop("tutor_history", None)
+    st.session_state.quiz_question = None
+    st.session_state.quiz_answered = False
+    st.session_state.seen_questions = set()
+    if not files:
+        render_pdf_material([], False)
+        render_slide_material(None, False)
+        render_video_material(None, False)
+
+
+def capture_material_uploader(uploader_key):
+    set_material_files(st.session_state[uploader_key] or [])
+
+
+def render_material_step():
+    st.header("Add your material")
+    st.write("Drop in your notes, slides, or a lecture video.")
+    sample_button_type = "secondary" if st.session_state.get("material_files") else "primary"
+    if st.button("Try with sample files", type=sample_button_type, key="load_demo_files"):
+        sample_dir = Path(__file__).with_name("sample_materials")
         try:
-            with st.status("Loading demo bundle", expanded=True) as demo_status:
-                pdf_path = os.path.join(demo_dir, "hierarchical_clustering.pdf")
-                pdf_bytes = open(pdf_path, "rb").read()
-                pdf_signature = create_file_signature([
-                    ("hierarchical_clustering.pdf", pdf_bytes)
-                ])
-                demo_status.write("Uploaded · 4 demo files")
-                pdf_chunks, pdf_text, pdf_infos = extract_pdf_chunks([
-                    ("hierarchical_clustering.pdf", pdf_bytes)
-                ])
-                pdf_embeddings = create_embeddings(pdf_chunks)
-                st.session_state.document_signature = pdf_signature
-                st.session_state.chunks = pdf_chunks
-                st.session_state.embeddings = pdf_embeddings
-                st.session_state.full_text = pdf_text
-                st.session_state.file_infos = pdf_infos
-                st.session_state.pdf_extraction_reports = [
-                    build_pdf_report(
-                        "hierarchical_clustering.pdf",
-                        pdf_bytes,
-                    )
-                ]
+            samples = []
+            for name in ("kmeans_notes.pdf", "Clustering_Lecture.pptx"):
+                sample = BytesIO((sample_dir / name).read_bytes())
+                sample.name = name
+                samples.append(sample)
+        except OSError:
+            st.error("The sample files couldn't be loaded. Add your own PDF or PowerPoint to continue.")
+        else:
+            set_material_files(samples, "What does k-means minimize?")
+            st.session_state.material_uploader_version += 1
 
-                pptx_path = os.path.join(demo_dir, "hierarchical_clustering.pptx")
-                pptx_bytes = open(pptx_path, "rb").read()
-                pptx_signature = hashlib.sha256(pptx_bytes).hexdigest()
-                slide_chunks = extract_pptx_slides(
-                    "hierarchical_clustering.pptx",
-                    pptx_bytes,
-                )
-                slide_embeddings = create_embeddings(slide_chunks)
-                st.session_state.pptx_signature = pptx_signature
-                st.session_state.slide_chunks = slide_chunks
-                st.session_state.slide_embeddings = slide_embeddings
-                st.session_state.pptx_extraction_report = build_pptx_report(
-                    "hierarchical_clustering.pptx",
-                    pptx_bytes,
-                )
-
-                image_path = os.path.join(
-                    demo_dir,
-                    "hierarchical_clustering_dendrogram.png",
-                )
-                image_bytes = open(image_path, "rb").read()
-                image_signature = hashlib.sha256(image_bytes).hexdigest()
-                st.session_state.image_extraction_report = {
-                    **build_image_report(
-                        "hierarchical_clustering_dendrogram.png",
-                        image_bytes,
-                        "image/png",
-                        caption="A synthetic dendrogram showing hierarchical cluster merges.",
-                    ),
-                    "signature": image_signature,
-                }
-
-                video_path = os.path.join(demo_dir, "hierarchical_clustering.mp4")
-                video_bytes = open(video_path, "rb").read()
-                demo_status.write("Parsed · PDF, PPTX, image and video")
-                demo_status.write("Extracted · text and transcript sources")
-                demo_status.write("Chunked · PDF, slide and transcript units")
-
-                video_signature = create_file_signature([
-                    ("hierarchical_clustering.mp4", video_bytes)
-                ])
-                temp_video = tempfile.NamedTemporaryFile(
-                    suffix=".mp4",
-                    delete=False,
-                )
-                temp_video.write(video_bytes)
-                temp_video.close()
-                st.session_state.video_signature = video_signature
-                st.session_state.video_file_path = temp_video.name
-                video_chunks = create_video_knowledge_chunks(
-                    temp_video.name,
-                    "hierarchical_clustering.mp4",
-                )
-                if video_chunks:
-                    video_embeddings = create_embeddings(video_chunks)
-                    st.session_state.video_chunks = video_chunks
-                    st.session_state.video_embeddings = video_embeddings
-                    st.session_state.video_kb_name = "hierarchical_clustering.mp4"
-                    st.session_state.video_extraction_report = (
-                        build_video_extraction_report(
-                            temp_video.name,
-                            "hierarchical_clustering.mp4",
-                            video_chunks,
-                        )
-                    )
-                    st.session_state.video_extraction_report["bytes"] = video_bytes
-
-                st.session_state.demo_files_loaded = True
-                questions_path = os.path.join(demo_dir, "questions.json")
-                st.session_state.demo_questions = json.loads(
-                    open(questions_path, "r", encoding="utf-8").read()
-                )
-
-                demo_topic = "Hierarchical Clustering"
-                demo_points = [
-                    "Distance between clusters",
-                    "Agglomerative merging",
-                    "Single linkage",
-                    "Complete linkage",
-                    "Dendrogram interpretation",
-                ]
-                st.session_state.visual_structures = {
-                    "topic": demo_topic,
-                    "concept": build_visual(
-                        "concept",
-                        demo_topic,
-                        demo_points,
-                    ),
-                    "flow": build_visual(
-                        "flow",
-                        demo_topic,
-                        demo_points,
-                    ),
-                    "revision": build_visual(
-                        "revision",
-                        demo_topic,
-                        demo_points,
-                    ),
-                    "storyboard": build_visual(
-                        "storyboard",
-                        demo_topic,
-                        demo_points,
-                    ),
-                    "source_caption": "Source: demo PDF, PPTX, image and 1:48 video",
-                }
-
-                demo_status.update(
-                    label="Demo bundle ready",
-                    state="complete",
-                )
-            st.rerun()
-        except Exception as demo_error:
-            st.error(
-                "The demo bundle could not be loaded: "
-                + describe_api_error(demo_error)
-            )
-
-    status_items, _ = build_unified_knowledge_base()
-
-    status_counts = {
-        "pdf": 0,
-        "slide": 0,
-        "video": 0
-    }
-
-    for status_item in status_items:
-        status_counts[status_item["source_type"]] = (
-            status_counts.get(status_item["source_type"], 0) + 1
-        )
-
-    # -------------------------------------------
-    # SESSION
-    # -------------------------------------------
-
-    eyebrow_label("Session")
-
-    st.metric(
-        "Knowledge units",
-        len(status_items)
+    uploader_key = f"material_uploader_{st.session_state.material_uploader_version}"
+    file_types = ["pdf", "pptx"]
+    accept_videos = not HOSTED and find_spec("faster_whisper") is not None
+    if accept_videos:
+        file_types.extend(VIDEO_TYPES)
+    st.file_uploader(
+        "Choose learning files",
+        type=file_types, accept_multiple_files=True, key=uploader_key,
+        on_change=capture_material_uploader, args=(uploader_key,),
     )
+    if HOSTED:
+        st.caption("Video transcription is available in the local/offline version.")
+        st.link_button("Local setup guide", LOCAL_SETUP_URL)
+    elif not accept_videos:
+        st.caption("For video transcription, install the optional local packages from requirements-local.txt.")
 
-    side_pdf, side_slides, side_video = st.columns(3)
+    files = st.session_state.get("material_files", [])
+    pdfs, decks, videos = [], [], []
+    for file in files:
+        suffix = Path(file.name).suffix.casefold().lstrip(".")
+        if suffix not in file_types:
+            st.error(f"{file.name}: choose a supported file type.")
+            continue
+        if not file.getbuffer().nbytes:
+            st.error(f"{file.name}: this file is empty. Choose a file with content.")
+            continue
+        if suffix == "pdf":
+            pdfs.append(file)
+        elif suffix == "pptx":
+            decks.append(file)
+        elif suffix in VIDEO_TYPES and accept_videos:
+            videos.append(file)
 
-    with side_pdf:
-        st.caption("PDF")
-        st.markdown(f"**{status_counts['pdf']}**")
+    if len(decks) > 1 or len(videos) > 1:
+        st.warning("Add one PowerPoint at a time." if HOSTED else "Add at most one PowerPoint and one video at a time.")
 
-    with side_slides:
-        st.caption("Slides")
-        st.markdown(f"**{status_counts['slide']}**")
-
-    with side_video:
-        st.caption("Video")
-        st.markdown(f"**{status_counts['video']}**")
-
-    if not status_items:
-        st.caption(
-            "Upload learning materials to start."
-        )
-
-    st.divider()
-
-    # -------------------------------------------
-    # LEARNER
-    # -------------------------------------------
-
-    eyebrow_label("Learner")
-
-    status_profile = st.session_state.get(
-        "learner_profile",
-        {}
-    )
-
-    side_level, side_difficulty = st.columns(2)
-
-    with side_level:
-
-        st.metric(
-            "Level",
-            status_profile.get("level", "Intermediate")
-        )
-
-    with side_difficulty:
-
-        st.metric(
-            "Next difficulty",
-            st.session_state.get("quiz_difficulty", "Medium")
-        )
-
-    if status_profile.get("diagnostic_completed"):
-
-        st.badge(
-            "Diagnostic "
-            f"{status_profile.get('diagnostic_score', 0)}/"
-            f"{status_profile.get('diagnostic_total', 3)}",
-            icon=":material/check_circle:",
-            color="green"
-        )
-
+    show_details = False
+    if files:
+        st.caption("Selected files · " + ", ".join(file.name for file in files))
+        with st.expander("File details"):
+            show_details = st.checkbox("Show extraction reports and file-specific tools")
+            detail_panel = st.container()
+        target = detail_panel if show_details else st.container()
     else:
+        target = st.container()
 
-        st.badge(
-            "Diagnostic not completed",
-            icon=":material/pending:",
-            color="gray"
+    with target:
+        render_pdf_material(pdfs, show_details)
+        render_slide_material(decks[0] if len(decks) == 1 else None, show_details)
+        render_video_material(videos[0] if len(videos) == 1 else None, show_details)
+
+    items, _ = build_unified_knowledge_base()
+    if items:
+        infos = st.session_state.get("file_infos", [])
+        pages = sum(info["pages"] for info in infos)
+        slides = len(st.session_state.get("slide_chunks", []))
+        video_count = int(bool(st.session_state.get("video_chunks")))
+        file_count = len(infos) + int(bool(slides)) + video_count
+        summary = [f"{file_count} {'file' if file_count == 1 else 'files'}"]
+        if slides:
+            summary.append(f"{slides} {'slide' if slides == 1 else 'slides'}")
+        if pages:
+            summary.append(f"{pages} {'page' if pages == 1 else 'pages'}")
+        if video_count:
+            summary.append("1 video")
+        st.success(" · ".join([*summary, "Ready to ask questions"]))
+        st.button(
+            "Continue to Ask & Learn", type="primary",
+            on_click=lambda: setattr(st.session_state, "study_step", STUDY_STEPS[1]),
         )
 
-    st.divider()
-
-    # -------------------------------------------
-    # KNOWLEDGE
-    # -------------------------------------------
-
-    eyebrow_label("Knowledge")
-
-    status_tagged = sum(
-        1 for status_item in status_items
-        if status_item.get("tagged")
-    )
-
-    st.caption(
-        f"Tagged units: {status_tagged} / {len(status_items)}"
-    )
-
-    st.progress(
-        status_tagged / len(status_items)
-        if status_items
-        else 0.0
-    )
-
-    st.caption(
-        "Topics tracked in learner model: "
-        f"{len(st.session_state.get('learner_mastery', {}))}"
-    )
-
-    if st.button("Reset session", key="reset_session", width="stretch"):
-        keep = {"persistent_state_loaded"}
-        for key in list(st.session_state.keys()):
-            if key not in keep:
-                del st.session_state[key]
+    if files and st.button("Clear materials"):
+        set_material_files([])
+        st.session_state.material_uploader_version += 1
         st.rerun()
+
+
+def render_progress():
+    st.header("My Progress")
+    total = st.session_state.quiz_total
+    if total:
+        st.write(f"You answered **{st.session_state.quiz_score} of {total}** practice questions correctly.")
+
+    mastery = st.session_state.learner_mastery
+    if mastery:
+        ordered_topics = sorted(mastery, key=mastery.get)
+        st.subheader("Topic mastery")
+        for topic in ordered_topics:
+            score = mastery[topic]
+            label = "Strong" if score >= 0.75 else "Building confidence" if score >= 0.50 else "Needs work"
+            st.text(f"{topic.replace('_', ' ')} · {label}")
+        st.write("**Recommended next topic**")
+        st.text(ordered_topics[0].replace("_", " "))
+    else:
+        st.info("Ask about your material or finish a practice question to see which topics to review.")
+
+    with st.expander("Related videos"):
+        render_progress_videos()
+
+
+def render_progress_transfer():
+    with st.expander("Save or restore progress"):
+        if st.session_state.pop("progress_restored", False):
+            st.success("Your progress was restored.")
+        if st.session_state.get("progress_storage_unavailable"):
+            st.warning("Progress is kept in this session. Download a copy before closing this tab.")
+        st.download_button(
+            "Download my progress", export_progress(st.session_state),
+            file_name="learnlens-progress.json", mime="application/json",
+        )
+        backup = st.file_uploader("Progress file", type=["json"], key="progress_backup")
+        if st.button("Restore progress", disabled=backup is None):
+            try:
+                restored = parse_progress(backup.getvalue())
+            except ValueError as error:
+                st.error(str(error))
+            else:
+                st.session_state.update(restored)
+                st.session_state.quiz_question = None
+                st.session_state.quiz_answered = False
+                st.session_state.seen_questions = set()
+                st.session_state.pop("fallback_correct_answers", None)
+                ensure_core_state()
+                save_learner_state()
+                st.session_state.progress_restored = True
+                st.rerun()
+
+
+
+def open_offline_setup():
+    st.session_state.offline_setup_return_step = st.session_state.get("study_step", STUDY_STEPS[0])
+    st.session_state.offline_setup_open = True
+
+
+def render_sidebar():
+    with st.sidebar:
+        choices = [ONLINE, OFFLINE] if HOSTED else MODES
+        st.radio("AI engine", choices, index=choices.index(client.default_mode()), key="ai_mode")
+        mode = client.mode()
+        online_configured = client.gemini_ready()
+        local_ready = LOCAL_MODEL_STATUS["model_installed"]
+        if mode.startswith(("Auto", "Online")) and online_configured:
+            st.caption("● Gemini configured")
+        elif local_ready:
+            st.caption("● Local model ready")
+        else:
+            st.caption("○ AI engine unavailable")
+        if mode == OFFLINE and (HOSTED or not local_ready):
+            st.caption("Offline inference runs on your computer." if HOSTED else "Connect a local model to use Offline mode.")
+            st.button("Set up offline model", key="offline_setup_from_engine", on_click=open_offline_setup)
+        if fallback_notice := st.session_state.get("fallback_notice"):
+            st.info(fallback_notice)
+
+        if st.button("Reset session", key="reset_session"):
+            video_path = st.session_state.get("video_file_path")
+            if video_path:
+                Path(video_path).unlink(missing_ok=True)
+            keep = {
+                "persistent_state_loaded", "hosted_profile_id", "gemini_requests", "youtube_search_calls",
+                "online_notice_dismissed", "progress_storage_unavailable",
+            }
+            for key in list(st.session_state):
+                if key not in DEFAULT_STATE and key not in keep:
+                    del st.session_state[key]
+            st.rerun()
+
+        if st.button("Help", key="open_help"):
+            st.session_state.show_study_guide = True
+            st.session_state.help_requested = True
+        with st.expander("Settings"):
+            st.caption(f"Online text model · {client.gemini_model}")
+            if mode != OFFLINE and st.button("Check Gemini connection"):
+                status = client.online.health(check_connection=True)
+                render_status = st.success if status["available"] else st.error
+                render_status(status["message"])
+            st.caption(f"Local text model · {LOCAL_AI.model}")
+            st.caption(f"Local image model · {vision_model_name}")
+            st.button("Set up offline model", key="offline_setup_from_settings", on_click=open_offline_setup)
+        render_progress_transfer()
+
+
+def render_advanced():
+    with st.expander("Advanced / Developer"):
+        tool = st.selectbox(
+            "Tool",
+            ["Learner profile", "Mastery details", "Knowledge tags", "Visual studio", "Image Q&A", "Evaluation"],
+            index=None, placeholder="Choose a tool",
+        )
+        views = {
+            "Learner profile": render_profile,
+            "Mastery details": render_mastery_details,
+            "Knowledge tags": render_knowledge_tools,
+            "Visual studio": render_visual_studio,
+            "Evaluation": render_evaluation,
+        }
+        if tool == "Image Q&A":
+            if vision_model_name in LOCAL_MODEL_STATUS.get("installed_models", []):
+                render_image_tools()
+            else:
+                st.info("Image Q&A requires a local image model. Follow the setup guide to use it on your computer.")
+                st.link_button("Local setup guide", LOCAL_SETUP_URL)
+        elif tool == "Evaluation" and HOSTED:
+            st.info("Local evaluation and model experiments are available in the local/offline version.")
+            st.link_button("Local setup guide", LOCAL_SETUP_URL)
+        elif tool:
+            views[tool]()
+
+
+def render_study_guide():
+    with st.expander("How it works", expanded=True):
+        st.markdown(
+            "1. **Add your material.** Choose your files or try the samples.\n"
+            "2. **Ask & Learn.** Ask a question and open the citation to check the source.\n"
+            "3. **Practice.** Answer a quiz question and review the feedback.\n"
+            "4. **My Progress.** See which topic to review next."
+        )
+        if st.button("Dismiss guide"):
+            st.session_state.show_study_guide = False
+            st.session_state.help_requested = False
+            st.rerun()
+
+def material_is_ready():
+    return any(st.session_state.get(key) for key in ("chunks", "slide_chunks", "video_chunks"))
+
+
+st.session_state.setdefault("material_uploader_version", 0)
+st.session_state.setdefault("show_study_guide", True)
+st.session_state.setdefault("study_step", STUDY_STEPS[0])
+render_sidebar()
+st.title("LearnLens AI")
+
+if client.mode() != OFFLINE and client.gemini_ready() and not st.session_state.get("online_notice_dismissed"):
+    st.info("Online mode sends your question and relevant passages from your materials to Google Gemini.")
+    with st.container(horizontal=True):
+        st.button("Use Offline", on_click=lambda: setattr(st.session_state, "ai_mode", OFFLINE))
+        st.button("Got it", on_click=lambda: setattr(st.session_state, "online_notice_dismissed", True))
+
+if st.session_state.get("offline_setup_open"):
+    render_offline_setup(HOSTED, LOCAL_AI.host, LOCAL_AI.model, LOCAL_MODEL_STATUS, client.offline.health)
+    st.stop()
+
+if st.session_state.get("help_requested"):
+    render_study_guide()
+
+navigation = st.container()
+views = dict(zip(STUDY_STEPS, (render_material_step, render_tutor, render_practice, render_progress)))
+step = st.session_state.study_step if material_is_ready() else STUDY_STEPS[0]
+views[step]()
+
+with navigation:
+    if material_is_ready():
+        st.radio(
+            "Study steps", STUDY_STEPS, horizontal=True, key="study_step",
+            format_func=lambda step: f"{STUDY_STEPS.index(step) + 1}. {step}",
+        )
+    else:
+        st.caption("Step 1 of 4")
+
+if step == STUDY_STEPS[0] and st.session_state.show_study_guide and not st.session_state.get("help_requested"):
+    render_study_guide()
+render_advanced()

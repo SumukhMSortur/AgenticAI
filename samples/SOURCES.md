@@ -1,8 +1,7 @@
 # Sample Sources
 
-All committed files under `samples/` are **SYNTHETIC**. They were generated
-locally for LearnLens evaluation and contain no third-party copyrighted text,
-images or recordings.
+The media under `samples/` is **SYNTHETIC**. It was generated locally for
+LearnLens evaluation. The YouTube catalog contains external reference links.
 
 The set covers hierarchical clustering, distance metrics, K-Means, PCA,
 supervised versus unsupervised learning, neural networks, transformers, RAG,
@@ -30,3 +29,19 @@ Reference links are maintained in `reference_videos.md` and
 
 The machine-readable record is `manifest.json`. Gold question sets are in
 `gold/`; filenames include the source modality to avoid collisions.
+
+
+## Regenerate and validate the full sample set
+
+The four generated videos in `samples/videos/` are kept out of Git. Use a
+disposable checkout for this procedure because the generator replaces synthetic
+media, gold question sets, and the manifest. Install the local Python
+requirements and make FFmpeg available on PATH.
+
+```bash
+python scripts/generate_samples.py
+python scripts/validate_samples.py
+```
+
+The validator checks the generated file hashes, minimum sample counts, and
+gold-set structure. The tracked catalog provides the reference link entries.

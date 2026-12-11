@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Iterable
+from io import BytesIO
+from zipfile import ZipFile
 
 
 STAGES = (
@@ -16,6 +17,20 @@ STAGES = (
     "Embedded",
     "Ready",
 )
+
+
+class PresentationTooLarge(ValueError):
+    """The expanded presentation exceeds the hosted ingestion budget."""
+
+
+def check_presentation_size(data: bytes, expanded_limit: int) -> None:
+    """Check archive sizes before loading PowerPoint parts into memory."""
+    with ZipFile(BytesIO(data)) as archive:
+        if sum(part.file_size for part in archive.infolist()) > expanded_limit:
+            raise PresentationTooLarge(
+                f"This PowerPoint exceeds the hosted limit of {expanded_limit / (1024 ** 2):g} MiB after unpacking. "
+                "Split it into smaller decks or open it in the local app."
+            )
 
 
 def file_signature(name: str, data: bytes) -> str:

@@ -1,58 +1,58 @@
-# LearnLens Architecture
+# LearnLens architecture
 
-## Scope
+LearnLens runs as a Streamlit application. Extraction and retrieval run on the
+machine hosting it. The text engine can run on that machine via Ollama or on
+Google's Gemini API.
 
-LearnLens is a single-process Streamlit application. Uploaded course material is
-processed in the browser session, while learner state and video transcript
-caches are stored locally in SQLite. Inference is delegated only to Ollama
-addresses accepted by `local_ai.py` (`localhost`, loopback, or the Docker host
-bridge).
-
-## Runtime flow
-
-```text
-PDF/PPTX/video upload
-        |
-        +-- PyMuPDF / python-pptx / Faster-Whisper
-        |
-        +-- knowledge units with page, slide, or timestamp citations
-        |
-        +-- 768-dimensional deterministic feature hashing
-        +-- BM25-style lexical score (unified retrieval)
-        |
-        +-- planner/verifier evidence gate
-        |
-        +-- Ollama local text generation
-        |
-        +-- cited answer, refusal, quiz, or learner update
+```mermaid
+flowchart TD
+    Upload["PDF, PowerPoint or local transcript"] --> Index["Text, citations and lexical index"]
+    Index --> Retrieval["Hybrid search and evidence check"]
+    Retrieval --> Router["Gemini or local Ollama"]
+    Router --> Study["Cited answer or verified practice"]
+    Study --> Progress["Learner progress"]
+    Study --> Video["YouTube search on request"]
 ```
 
-`app.py` owns Streamlit orchestration, extraction, retrieval, assessment, and
-the UI. `local_ai.py` contains the Ollama client, local feature hashing, image
-payload handling, and lazy Faster-Whisper transcription. `persistence.py`
-provides `learner_state` and `video_transcripts` SQLite tables. The smaller
-modules provide knowledge graphs, recovery plans, deterministic agent workflow,
-visual-learning SVG/script helpers, and guarded CPU experiments.
+## Runtime components
 
-## Data and state
+| Component | Role |
+| --- | --- |
+| `app.py`, `ui/` | Four-step study flow, file extraction, search orchestration, tutor, adaptive assessment, and offline setup |
+| `ingestion/pipeline.py`, `extraction_report/` | Extraction helpers, hosted PowerPoint size check, and detailed reports on demand |
+| `local_ai.py`, `llm_router.py` | Feature hashing, loopback Ollama and local transcription, Gemini requests and engine routing |
+| `agent_workflow.py` | Query normalization and minimum-evidence gating |
+| `persistence.py` | SQLite state, cached local video transcripts, and versioned JSON progress transfer |
+| `youtube_recommendations.py`, `ui/video_recommendations.py` | Contextual queries, cached YouTube metadata, and relevance and duration ranking |
+| `sequence_experiment.py`, `tensorflow_experiment.py` | Optional local model experiments with data-readiness checks |
 
-- PDF, slide, and transcript units contain text plus a stable citation.
-- Retrieval uses top-k scope-filtered units; the configured constants are
-  1200-character chunks, 200-character overlap, top-k 4, and a 0.05 minimum
-  retrieval score.
-- Learner state is keyed by `LEARNLENS_PROFILE_ID` and defaults to `local`.
-- Existing `learner_state.json` is imported when present; new writes use
-  `learnlens.db`.
-- Video transcripts are cached by file signature and Whisper model size.
+## Retrieval and evidence
 
-## Optional paths and limitations
+PDF text uses 1,200-character chunks with 200-character overlap. Slides and
+transcript segments retain their original citations. A 768-dimensional local
+feature vector and BM25-style text matching rank evidence. The guided tutor
+retrieves up to six passages and checks their scores and overlap with meaningful
+question terms before generation. Assessment has a second model check for
+generated questions and a source-derived fallback for some cases.
 
-- Vision Q&A is optional and requires an installed Ollama vision model
-  (default `llava:7b`).
-- Whisper attempts CUDA and falls back to CPU; it is not guaranteed to use the
-  GPU on every Windows installation.
-- Feature hashing is lexical, not a semantic embedding model.
-- RAGAS evaluation uses Ollama's local OpenAI-compatible endpoint, but a full
-  end-to-end RAGAS run is not part of the verified baseline.
-- Docker packages the app but expects Ollama to remain on the host through
-  `host.docker.internal`; it is not a cloud deployment.
+The guided tutor shows retrieved passages before generation and displays text
+deltas as the selected engine returns them. It adds retrieved citations when
+the engine omits them. Completed answers enter chat history. An interrupted
+stream clears the partial text and shows a retry message. Auto mode can switch
+providers before any text has reached the learner. Practice and evaluation
+continue to use complete responses.
+
+## Local and hosted state
+
+- Local installations use the `local` learner profile by default. Set
+  `LEARNLENS_PROFILE_ID` for separate local profiles. Legacy JSON progress can
+  be migrated into SQLite.
+- Hosted installs use independent anonymous browser-session IDs. SQLite is
+  best effort, and a JSON download lets learners carry progress to another
+  session. Materials and chats belong to the active session.
+- Video transcripts are keyed by file signature and Whisper model size.
+  Hosted tags stay in session memory. YouTube search and video metadata caches
+  expire after 24 hours.
+- Local transcription, image Q&A, RAGAS, and experimental predictors are
+  optional local features. The hosted runtime uses the smaller
+  `requirements.txt` dependency set.

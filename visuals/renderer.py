@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import html
 import math
-from pathlib import Path
 from typing import Any
 
 
@@ -47,11 +46,15 @@ def _text_lines(x: float, y: float, lines: list[str], fill: str, size: int = 16)
     return "".join(parts)
 
 
+def _plain_decision_label(step: dict[str, Any]) -> str:
+    label = str(step.get("decision", "")).strip()
+    return label[:24] if label else "stop"
+
+
 def render_concept_map(data: dict[str, Any], title: str, source_caption: str) -> str:
     width, height = 980, 620
     nodes = data["nodes"][:12]
     edges = data["edges"]
-    node_by_id = {node["id"]: node for node in nodes}
 
     center = nodes[0] if nodes else {"id": "topic", "label": title, "group": "Core"}
     branches = nodes[1:]
@@ -169,6 +172,14 @@ def render_flowchart(data: dict[str, Any], title: str, source_caption: str) -> s
         shapes.append(
             _text_lines(490, y - (len(label_lines) - 1) * 10, label_lines, PALETTE["navy"], 16)
         )
+        if shape == "decision" and index != 0 and index != len(steps) - 1:
+            decision_label = _plain_decision_label(step)
+            shapes.append(
+                f'<text x="575" y="{y - 8}" font-family="Arial, sans-serif" '
+                f'font-size="13" fill="{PALETTE["teal"]}">Yes · continue</text>'
+                f'<text x="575" y="{y + 14}" font-family="Arial, sans-serif" '
+                f'font-size="13" fill="#B91C1C">No · {html.escape(decision_label)}</text>'
+            )
         if index + 1 < len(steps):
             shapes.append(
                 f'<line x1="490" y1="{y + node_height / 2}" '
@@ -221,7 +232,7 @@ def render_revision_sheet(data: dict[str, Any], source_caption: str) -> str:
         shapes.append(
             f'<circle cx="75" cy="{definition_y - 5}" r="8" fill="{PALETTE["indigo"]}"/>'
             + _text_lines(95, definition_y, lines, PALETTE["navy"], 14).replace(
-                f'<text x="95.0"', '<text x="95.0" text-anchor="start"'
+                '<text x="95.0"', '<text x="95.0" text-anchor="start"'
             )
         )
         definition_y += max(28, len(lines) * 18 + 8)

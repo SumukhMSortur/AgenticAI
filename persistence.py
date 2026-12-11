@@ -1,6 +1,7 @@
 """Local SQLite persistence for learner profiles and progress."""
 
 import json
+import math
 import os
 import sqlite3
 from pathlib import Path
@@ -44,7 +45,7 @@ class SQLiteStateStore:
         ).strip() or "local"
 
     def _connect(self):
-        connection = sqlite3.connect(str(self.database_path))
+        connection = sqlite3.connect(str(self.database_path), timeout=1.0)
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS learner_state (
@@ -142,3 +143,88 @@ class SQLiteStateStore:
             return None
         chunks = json.loads(row[0])
         return chunks if isinstance(chunks, list) else None
+
+
+PROGRESS_EXPORT_VERSION = 1
+MAX_PROGRESS_BYTES = 2 * 1024 * 1024
+
+
+def export_progress(state):
+    progress = {key: state.get(key, default) for key, default in DEFAULT_STATE.items()}
+    return json.dumps(
+        {"version": PROGRESS_EXPORT_VERSION, "progress": progress},
+        ensure_ascii=False, allow_nan=False, indent=2,
+    )
+
+
+def parse_progress(data):
+    """Validate the portable progress format before replacing live session state."""
+    if len(data) > MAX_PROGRESS_BYTES:
+        raise ValueError("The progress file is larger than 2 MB.")
+    try:
+        document = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ValueError("Choose a valid LearnLens progress JSON file.") from None
+    if (
+        not isinstance(document, dict)
+        or type(document.get("version")) is not int
+        or document["version"] != PROGRESS_EXPORT_VERSION
+        or not isinstance(document.get("progress"), dict)
+    ):
+        raise ValueError("This progress export version is unsupported.")
+
+    progress = document["progress"]
+    restored = {}
+    for key, default in DEFAULT_STATE.items():
+        value = progress.get(key, default)
+        if type(value) is not type(default) or (type(value) is int and value < 0):
+            raise ValueError("This file contains invalid learner progress.")
+        restored[key] = value
+
+    if restored["quiz_difficulty"] not in ("Easy", "Medium", "Hard"):
+        raise ValueError("This file contains an invalid quiz difficulty.")
+
+    profile = restored["learner_profile"]
+    profile_defaults = DEFAULT_STATE["learner_profile"]
+    if any(type(profile.get(key, default)) is not type(default) for key, default in profile_defaults.items()):
+        raise ValueError("This file contains an invalid learner profile.")
+    restored["learner_profile"] = {
+        key: profile.get(key, default) for key, default in profile_defaults.items()
+    }
+
+    if any(
+        not isinstance(value, dict)
+        or type(value.get("correct")) is not int
+        or type(value.get("total")) is not int
+        or not 0 <= value["correct"] <= value["total"]
+        for value in restored["topic_performance"].values()
+    ):
+        raise ValueError("This file contains invalid topic scores.")
+    restored["topic_performance"] = {
+        topic: {"correct": value["correct"], "total": value["total"]}
+        for topic, value in restored["topic_performance"].items()
+    }
+    if any(
+        type(value) not in (int, float) or not 0 <= value <= 1 or not math.isfinite(value)
+        for value in restored["learner_mastery"].values()
+    ) or any(
+        type(value) is not int or value < 0 for value in restored["conversation_counts"].values()
+    ):
+        raise ValueError("This file contains invalid topic progress.")
+
+    history_keys = (
+        "question", "type", "difficulty", "topic", "source", "student_answer",
+        "correct_answer", "explanation", "is_correct",
+    )
+    history = []
+    for row in restored["quiz_history"]:
+        if not isinstance(row, dict):
+            raise ValueError("This file contains invalid question history.")
+        if any(
+            type(row[key]) is not (bool if key == "is_correct" else str)
+            for key in history_keys if key in row
+        ):
+            raise ValueError("This file contains invalid question history.")
+        history.append({key: row[key] for key in history_keys if key in row})
+    restored["quiz_history"] = history
+    return restored

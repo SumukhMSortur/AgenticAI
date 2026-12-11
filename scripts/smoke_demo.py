@@ -14,7 +14,7 @@ APP = ROOT / "app.py"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from local_ai import OllamaLocalAI
+from local_ai import OllamaLocalAI  # noqa: E402
 
 
 def main() -> int:

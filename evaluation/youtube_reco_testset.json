@@ -1,0 +1,1293 @@
+{
+  "offline_method": "Fixed bundled catalog. Bare topic lexical baseline versus contextual ranker. Manual metadata annotations.",
+  "live_method": "Official API topic-only proxy for the old YouTube link and contextual API results. Requires separate human labels.",
+  "offline_metrics": {
+    "old": {
+      "precision_at_5": 0.3067,
+      "mean_duration_fit": 0.5642,
+      "results_with_duration": 63,
+      "results_returned": 75
+    },
+    "new": {
+      "precision_at_5": 0.1333,
+      "mean_duration_fit": 0.6606,
+      "results_with_duration": 23,
+      "results_returned": 23
+    },
+    "old_precision_at_5_on_known_duration_pool": 0.1867
+  },
+  "cases": [
+    {
+      "id": "cluster_definition",
+      "source": "Clustering_Lecture.pptx, Slide 2",
+      "context": {
+        "topic": "Clustering",
+        "doubt": "What does clustering group, and why is it unsupervised?",
+        "concepts": [
+          "unsupervised learning",
+          "similar observations"
+        ],
+        "level": "beginner",
+        "goal": "Understand the definition",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "7xHsRkOdVwo",
+          "8QCBl-xdeZI",
+          "4b5d3muPQmA",
+          "W01tIRP_Rqs",
+          "fM8XdC1EweU"
+        ],
+        "criterion": "Clustering example or an explanation of unsupervised learning."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "What does clustering group, and why is it unsupervised? explained beginner",
+        "Clustering unsupervised learning worked example",
+        "Clustering similar observations intuition beginner",
+        "Clustering Understand the definition worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.825
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.7492
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.9386
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.9417
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.7492
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.9417
+        },
+        {
+          "id": "W01tIRP_Rqs",
+          "title": "Supervised vs. Unsupervised Learning",
+          "duration_seconds": 428,
+          "relevant": true,
+          "duration_fit": 0.6656
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "cluster_use_cases",
+      "source": "Clustering_Lecture.pptx, Slide 2",
+      "context": {
+        "topic": "Clustering",
+        "doubt": "Why use clustering for customer segmentation or anomaly detection?",
+        "concepts": [
+          "customer segmentation",
+          "anomaly detection"
+        ],
+        "level": "intermediate",
+        "goal": "Choose a clustering use case",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to identify a segmentation or anomaly-detection example."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "Why use clustering for customer segmentation or anomaly detection? explained intermediate",
+        "Clustering customer segmentation worked example",
+        "Clustering anomaly detection intuition intermediate",
+        "Clustering Choose a clustering use case worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.65
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.4559
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.545
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "compare_families",
+      "source": "Clustering_Lecture.pptx, Slides 2 and 5",
+      "context": {
+        "topic": "Hierarchical Clustering",
+        "doubt": "How is hierarchical clustering different from k-means partitioning?",
+        "concepts": [
+          "agglomerative merging",
+          "k-means centroids"
+        ],
+        "level": "intermediate",
+        "goal": "Compare methods for the exam",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "7xHsRkOdVwo",
+          "8QCBl-xdeZI",
+          "4b5d3muPQmA",
+          "5FpsGnkbEpM"
+        ],
+        "criterion": "Explains one of the two algorithms well enough to support the comparison."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Hierarchical+Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "How is hierarchical clustering different from k-means partitioning? explained intermediate",
+        "Hierarchical Clustering agglomerative merging worked example",
+        "Hierarchical Clustering k-means centroids intuition intermediate",
+        "Hierarchical Clustering Compare methods for the exam worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": true,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": true,
+          "duration_fit": 0.5779
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.65
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": true,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": true,
+          "duration_fit": 0.5779
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "euclidean",
+      "source": "Clustering_Lecture.pptx, Slide 3",
+      "context": {
+        "topic": "Distance Metrics",
+        "doubt": "How do I calculate Euclidean distance for two observations?",
+        "concepts": [
+          "Euclidean distance",
+          "straight-line distance"
+        ],
+        "level": "beginner",
+        "goal": "Work a numerical example",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "gwtTM9M6ugU",
+          "PdiHBIl-5KQ",
+          "ofIfXMPem2M"
+        ],
+        "criterion": "Explicitly covers Euclidean distance."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Distance+Metrics+tutorial",
+      "previous_app_curated_ids": [
+        "gwtTM9M6ugU",
+        "PdiHBIl-5KQ",
+        "ofIfXMPem2M"
+      ],
+      "contextual_queries": [
+        "How do I calculate Euclidean distance for two observations? explained beginner",
+        "Distance Metrics Euclidean distance worked example",
+        "Distance Metrics straight-line distance intuition beginner",
+        "Distance Metrics Work a numerical example worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "PdiHBIl-5KQ",
+          "title": "How to find the distance between points using Euclidean, Manhattan, and  Minkowski by Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "ofIfXMPem2M",
+          "title": "Euclidean Manhattan and Minkowski Distance || Lesson 57 || Machine Learning || Learning Monkey ||",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "gwtTM9M6ugU",
+          "title": "How to find Euclidean Manhattan Minkowski distance Supremum distance Cosine Similarity Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        }
+      ],
+      "offline_new_top_5": [],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "manhattan",
+      "source": "Clustering_Lecture.pptx, Slide 3",
+      "context": {
+        "topic": "Distance Metrics",
+        "doubt": "What is the Manhattan distance between two points?",
+        "concepts": [
+          "Manhattan distance",
+          "city-block distance"
+        ],
+        "level": "beginner",
+        "goal": "Practice a calculation",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "gwtTM9M6ugU",
+          "PdiHBIl-5KQ",
+          "ofIfXMPem2M"
+        ],
+        "criterion": "Explicitly covers Manhattan distance."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Distance+Metrics+tutorial",
+      "previous_app_curated_ids": [
+        "gwtTM9M6ugU",
+        "PdiHBIl-5KQ",
+        "ofIfXMPem2M"
+      ],
+      "contextual_queries": [
+        "What is the Manhattan distance between two points? explained beginner",
+        "Distance Metrics Manhattan distance worked example",
+        "Distance Metrics city-block distance intuition beginner",
+        "Distance Metrics Practice a calculation worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "PdiHBIl-5KQ",
+          "title": "How to find the distance between points using Euclidean, Manhattan, and  Minkowski by Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "ofIfXMPem2M",
+          "title": "Euclidean Manhattan and Minkowski Distance || Lesson 57 || Machine Learning || Learning Monkey ||",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "gwtTM9M6ugU",
+          "title": "How to find Euclidean Manhattan Minkowski distance Supremum distance Cosine Similarity Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        }
+      ],
+      "offline_new_top_5": [],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "minkowski",
+      "source": "Clustering_Lecture.pptx, Slide 3",
+      "context": {
+        "topic": "Distance Metrics",
+        "doubt": "How does Minkowski distance reduce to Manhattan and Euclidean distance?",
+        "concepts": [
+          "Minkowski distance",
+          "Euclidean distance",
+          "Manhattan distance"
+        ],
+        "level": "advanced",
+        "goal": "Explain how the exponent changes the formula",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "gwtTM9M6ugU",
+          "PdiHBIl-5KQ",
+          "ofIfXMPem2M"
+        ],
+        "criterion": "Compares the three named metrics."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Distance+Metrics+tutorial",
+      "previous_app_curated_ids": [
+        "gwtTM9M6ugU",
+        "PdiHBIl-5KQ",
+        "ofIfXMPem2M"
+      ],
+      "contextual_queries": [
+        "How does Minkowski distance reduce to Manhattan and Euclidean distance? explained advanced",
+        "Distance Metrics Minkowski distance worked example",
+        "Distance Metrics Euclidean distance intuition advanced",
+        "Distance Metrics Explain how the exponent changes the formula worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "PdiHBIl-5KQ",
+          "title": "How to find the distance between points using Euclidean, Manhattan, and  Minkowski by Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "ofIfXMPem2M",
+          "title": "Euclidean Manhattan and Minkowski Distance || Lesson 57 || Machine Learning || Learning Monkey ||",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "gwtTM9M6ugU",
+          "title": "How to find Euclidean Manhattan Minkowski distance Supremum distance Cosine Similarity Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": true,
+          "duration_fit": null
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.3677
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        }
+      ],
+      "offline_new_top_5": [],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "matrix",
+      "source": "Clustering_Lecture.pptx, Slide 4",
+      "context": {
+        "topic": "Distance Matrix",
+        "doubt": "Why is the distance matrix symmetric and its diagonal zero?",
+        "concepts": [
+          "symmetric matrix",
+          "pairwise distance"
+        ],
+        "level": "intermediate",
+        "goal": "Explain the matrix entries",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to cover the matrix properties directly."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Distance+Matrix+tutorial",
+      "previous_app_curated_ids": [],
+      "contextual_queries": [
+        "Why is the distance matrix symmetric and its diagonal zero? explained intermediate",
+        "Distance Matrix symmetric matrix worked example",
+        "Distance Matrix pairwise distance intuition intermediate",
+        "Distance Matrix Explain the matrix entries worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "PdiHBIl-5KQ",
+          "title": "How to find the distance between points using Euclidean, Manhattan, and  Minkowski by Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": false,
+          "duration_fit": null
+        },
+        {
+          "id": "ofIfXMPem2M",
+          "title": "Euclidean Manhattan and Minkowski Distance || Lesson 57 || Machine Learning || Learning Monkey ||",
+          "duration_seconds": null,
+          "relevant": false,
+          "duration_fit": null
+        },
+        {
+          "id": "gwtTM9M6ugU",
+          "title": "How to find Euclidean Manhattan Minkowski distance Supremum distance Cosine Similarity Mahesh Huddar",
+          "duration_seconds": null,
+          "relevant": false,
+          "duration_fit": null
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.4559
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "EH5jx5qPabU",
+          "title": "From Zero to Your First AI Agent in 25 Minutes (No Coding)",
+          "duration_seconds": 1558,
+          "relevant": false,
+          "duration_fit": 0.6162
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "merge",
+      "source": "Clustering_Lecture.pptx, Slide 5",
+      "context": {
+        "topic": "Hierarchical Clustering",
+        "doubt": "Which two clusters are merged at each agglomerative step?",
+        "concepts": [
+          "agglomerative clustering",
+          "merge closest clusters"
+        ],
+        "level": "beginner",
+        "goal": "Visualize the merge steps",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "7xHsRkOdVwo",
+          "8QCBl-xdeZI"
+        ],
+        "criterion": "Explains agglomerative hierarchical clustering and cluster merging."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Hierarchical+Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "Which two clusters are merged at each agglomerative step? explained beginner",
+        "Hierarchical Clustering agglomerative clustering worked example",
+        "Hierarchical Clustering merge closest clusters intuition beginner",
+        "Hierarchical Clustering Visualize the merge steps worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.9386
+        },
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.825
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.7492
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": true,
+          "duration_fit": 0.8094
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.9417
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.9386
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "dendrogram",
+      "source": "Clustering_Lecture.pptx, Slide 5",
+      "context": {
+        "topic": "Hierarchical Clustering",
+        "doubt": "How do I cut a dendrogram to choose clusters?",
+        "concepts": [
+          "dendrogram",
+          "cut height"
+        ],
+        "level": "intermediate",
+        "goal": "Interpret a diagram",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "7xHsRkOdVwo",
+          "8QCBl-xdeZI"
+        ],
+        "criterion": "Covers hierarchical merging and reading a cluster dendrogram."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Hierarchical+Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "How do I cut a dendrogram to choose clusters? explained intermediate",
+        "Hierarchical Clustering dendrogram worked example",
+        "Hierarchical Clustering cut height intuition intermediate",
+        "Hierarchical Clustering Interpret a diagram worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": true,
+          "duration_fit": 0.5779
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.65
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": true,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": true,
+          "duration_fit": 0.5779
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.545
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "single_linkage",
+      "source": "Clustering_Lecture.pptx, Slide 6",
+      "context": {
+        "topic": "Hierarchical Clustering",
+        "doubt": "How does single linkage find the closest pair across two clusters?",
+        "concepts": [
+          "single linkage",
+          "closest observations"
+        ],
+        "level": "intermediate",
+        "goal": "Work through a linkage example",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to identify the closest-pair single-linkage rule."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Hierarchical+Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "How does single linkage find the closest pair across two clusters? explained intermediate",
+        "Hierarchical Clustering single linkage worked example",
+        "Hierarchical Clustering closest observations intuition intermediate",
+        "Hierarchical Clustering Work through a linkage example worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.7656
+        },
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": false,
+          "duration_fit": 0.5779
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.65
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.7656
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "complete_linkage",
+      "source": "Clustering_Lecture.pptx, Slide 6",
+      "context": {
+        "topic": "Hierarchical Clustering",
+        "doubt": "How does complete linkage use the farthest pair across clusters?",
+        "concepts": [
+          "complete linkage",
+          "farthest observations"
+        ],
+        "level": "advanced",
+        "goal": "Compare single and complete linkage",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to identify the farthest-pair complete-linkage rule."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=Hierarchical+Clustering+tutorial",
+      "previous_app_curated_ids": [
+        "7xHsRkOdVwo",
+        "8QCBl-xdeZI",
+        "4b5d3muPQmA"
+      ],
+      "contextual_queries": [
+        "How does complete linkage use the farthest pair across clusters? explained advanced",
+        "Hierarchical Clustering complete linkage worked example",
+        "Hierarchical Clustering farthest observations intuition advanced",
+        "Hierarchical Clustering Compare single and complete linkage worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.5948
+        },
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.4633
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.433
+        },
+        {
+          "id": "8QCBl-xdeZI",
+          "title": "Hierarchical Cluster Analysis [Simply explained]",
+          "duration_seconds": 502,
+          "relevant": false,
+          "duration_fit": 0.4571
+        },
+        {
+          "id": "RDZUdRSDOok",
+          "title": "Clustering with DBSCAN, Clearly Explained!!!",
+          "duration_seconds": 570,
+          "relevant": false,
+          "duration_fit": 0.51
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.5948
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "sse",
+      "source": "kmeans_notes.pdf, Page 1",
+      "context": {
+        "topic": "K-Means",
+        "doubt": "What does k-means minimize and how does SSE use centroids?",
+        "concepts": [
+          "within-cluster sum of squared errors",
+          "centroids"
+        ],
+        "level": "intermediate",
+        "goal": "Explain the optimization objective",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "4b5d3muPQmA",
+          "5FpsGnkbEpM"
+        ],
+        "criterion": "Covers K-means clustering and its centroid-based objective or worked example."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=K-Means+tutorial",
+      "previous_app_curated_ids": [
+        "4b5d3muPQmA",
+        "RDZUdRSDOok",
+        "5FpsGnkbEpM"
+      ],
+      "contextual_queries": [
+        "What does k-means minimize and how does SSE use centroids? explained intermediate",
+        "K-Means within-cluster sum of squared errors worked example",
+        "K-Means centroids intuition intermediate",
+        "K-Means Explain the optimization objective worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": true,
+          "duration_fit": 0.545
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.4559
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.7656
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.5864
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": true,
+          "duration_fit": 0.545
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "updates",
+      "source": "Clustering_Lecture.pptx, Slide 7",
+      "context": {
+        "topic": "K-Means",
+        "doubt": "How do assignments and centroid updates alternate during k-means?",
+        "concepts": [
+          "nearest centroid",
+          "recompute centroids"
+        ],
+        "level": "beginner",
+        "goal": "Follow the algorithm step by step",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [
+          "4b5d3muPQmA",
+          "5FpsGnkbEpM"
+        ],
+        "criterion": "Shows the K-means algorithm or a worked numerical iteration."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=K-Means+tutorial",
+      "previous_app_curated_ids": [
+        "4b5d3muPQmA",
+        "RDZUdRSDOok",
+        "5FpsGnkbEpM"
+      ],
+      "contextual_queries": [
+        "How do assignments and centroid updates alternate during k-means? explained beginner",
+        "K-Means nearest centroid worked example",
+        "K-Means recompute centroids intuition beginner",
+        "K-Means Follow the algorithm step by step worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.825
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": true,
+          "duration_fit": 0.7492
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.9386
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": true,
+          "duration_fit": 0.825
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "elbow",
+      "source": "kmeans_notes.pdf, Page 2",
+      "context": {
+        "topic": "K-Means",
+        "doubt": "How does the elbow method use the SSE curve to choose K?",
+        "concepts": [
+          "elbow method",
+          "choosing K",
+          "SSE"
+        ],
+        "level": "beginner",
+        "goal": "Read an elbow curve",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to identify the elbow criterion or the SSE curve."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=K-Means+tutorial",
+      "previous_app_curated_ids": [
+        "4b5d3muPQmA",
+        "RDZUdRSDOok",
+        "5FpsGnkbEpM"
+      ],
+      "contextual_queries": [
+        "How does the elbow method use the SSE curve to choose K? explained beginner",
+        "K-Means elbow method worked example",
+        "K-Means choosing K intuition beginner",
+        "K-Means Read an elbow curve worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.825
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.7492
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.5858
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.9386
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.825
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.7492
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    },
+    {
+      "id": "limitations",
+      "source": "Clustering_Lecture.pptx, Slide 8",
+      "context": {
+        "topic": "K-Means",
+        "doubt": "Why do outliers and initial centroids affect k-means?",
+        "concepts": [
+          "outliers",
+          "initial centroids",
+          "k-means++"
+        ],
+        "level": "advanced",
+        "goal": "Explain the limitations",
+        "language": "en"
+      },
+      "manual_labels": {
+        "relevant_ids": [],
+        "criterion": "Catalog metadata needs to identify outlier sensitivity or centroid initialization."
+      },
+      "previous_app_search_url": "https://www.youtube.com/results?search_query=K-Means+tutorial",
+      "previous_app_curated_ids": [
+        "4b5d3muPQmA",
+        "RDZUdRSDOok",
+        "5FpsGnkbEpM"
+      ],
+      "contextual_queries": [
+        "Why do outliers and initial centroids affect k-means? explained advanced",
+        "K-Means outliers worked example",
+        "K-Means initial centroids intuition advanced",
+        "K-Means Explain the limitations worked example"
+      ],
+      "offline_old_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.4633
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.433
+        },
+        {
+          "id": "1FZ0A1QCMWc",
+          "title": "Supervised vs Unsupervised vs Reinforcement Learning | Machine Learning Tutorial | Simplilearn",
+          "duration_seconds": 387,
+          "relevant": false,
+          "duration_fit": 0.3677
+        },
+        {
+          "id": "2p4wHxJJ7Rs",
+          "title": "Master RAG in One Video: Retrieval Augmented Generation Full Course | 2 Hours",
+          "duration_seconds": 7200,
+          "relevant": false,
+          "duration_fit": 0.0
+        },
+        {
+          "id": "7xHsRkOdVwo",
+          "title": "StatQuest: Hierarchical Clustering",
+          "duration_seconds": 679,
+          "relevant": false,
+          "duration_fit": 0.5948
+        }
+      ],
+      "offline_new_top_5": [
+        {
+          "id": "4b5d3muPQmA",
+          "title": "StatQuest: K-means clustering",
+          "duration_seconds": 510,
+          "relevant": false,
+          "duration_fit": 0.4633
+        },
+        {
+          "id": "5FpsGnkbEpM",
+          "title": "Lec-13: K-mean Clustering with Numerical Example | Unsupervised Learning | Machine🖥️ Learning 🙇‍♂️🙇",
+          "duration_seconds": 471,
+          "relevant": false,
+          "duration_fit": 0.433
+        }
+      ],
+      "live_api_old_top_5": null,
+      "live_api_new_top_5": null
+    }
+  ]
+}

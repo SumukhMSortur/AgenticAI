@@ -7,7 +7,9 @@ import json
 import math
 import os
 import re
+import time
 import urllib.parse
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 
@@ -30,20 +32,35 @@ class TranscriptSegment:
 
 
 def _validate_local_host(host):
-    parsed = urllib.parse.urlsplit(host)
+    message = "Ollama must use a loopback HTTP address or the local Docker host bridge."
+    if not isinstance(host, str) or any(character.isspace() or ord(character) < 32 for character in host):
+        raise ValueError(message)
+    try:
+        parsed = urllib.parse.urlsplit(host)
+        port = parsed.port
+    except ValueError:
+        raise ValueError(message) from None
     if (
         parsed.scheme != "http"
         or parsed.hostname not in _LOCAL_HOSTS
-        or parsed.username
-        or parsed.password
+        or "@" in parsed.netloc
+        or parsed.netloc.endswith(":")
+        or port == 0
         or parsed.path not in ("", "/")
-        or parsed.query
-        or parsed.fragment
+        or "?" in host
+        or "#" in host
     ):
-        raise ValueError(
-            "Ollama must use a loopback HTTP address; remote inference is disabled."
-        )
+        raise ValueError(message)
     return f"http://{parsed.netloc}"
+
+
+def resolve_installed_model(model, installed_models):
+    if model in installed_models:
+        return model
+    tagged_name = f"{model}:latest"
+    if ":" not in model.rsplit("/", 1)[-1] and tagged_name in installed_models:
+        return tagged_name
+    return None
 
 
 def feature_hash_embedding(text, dimensions=EMBEDDING_DIMENSION):
@@ -84,7 +101,8 @@ class OllamaLocalAI:
         )
         self.timeout = timeout
 
-    def _request(self, path, payload=None, timeout=None):
+    @contextmanager
+    def _response(self, path, payload=None, timeout=None):
         data = None
         headers = {}
         method = "GET"
@@ -107,12 +125,11 @@ class OllamaLocalAI:
                 headers=headers
             )
             response = connection.getresponse()
-            body = response.read()
             if response.status < 200 or response.status >= 300:
                 raise LocalAIError(
                     f"Ollama returned HTTP {response.status} for {path}."
                 )
-            return json.loads(body.decode("utf-8"))
+            yield response
         except LocalAIError:
             raise
         except (OSError, http.client.HTTPException) as error:
@@ -128,9 +145,16 @@ class OllamaLocalAI:
             if "connection" in locals():
                 connection.close()
 
+    def _request(self, path, payload=None, timeout=None):
+        with self._response(path, payload, timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+
     def status(self):
+        started = time.perf_counter()
         try:
             result = self._request("/api/tags", timeout=2)
+            if not isinstance(result, dict) or not isinstance(result.get("models"), list):
+                raise LocalAIError("The address did not return an Ollama model list.")
         except LocalAIError as error:
             return {
                 "available": False,
@@ -140,13 +164,14 @@ class OllamaLocalAI:
 
         installed = {
             entry.get("name")
-            for entry in result.get("models", [])
-            if isinstance(entry, dict)
+            for entry in result["models"]
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str)
         }
-        model_installed = self.model in installed
+        model_installed = resolve_installed_model(self.model, installed) is not None
         return {
             "available": True,
             "model_installed": model_installed,
+            "latency_ms": (time.perf_counter() - started) * 1000,
             "installed_models": sorted(
                 model for model in installed if model
             ),
@@ -161,25 +186,46 @@ class OllamaLocalAI:
             )
         }
 
-    def generate(self, prompt, json_mode=False):
+    def _generate_payload(self, prompt, *, stream, json_mode=False):
         payload = {
             "model": self.model,
             "prompt": prompt,
-            "stream": False,
+            "stream": stream,
             "options": {
                 "num_ctx": 2048,
                 "num_predict": 768,
-                "temperature": 0.2
-            }
+                "temperature": 0.2,
+            },
         }
         if json_mode:
             payload["format"] = "json"
+        return payload
 
+    def generate(self, prompt, json_mode=False):
+        payload = self._generate_payload(prompt, stream=False, json_mode=json_mode)
         result = self._request("/api/generate", payload=payload)
         response = result.get("response")
         if not isinstance(response, str) or not response.strip():
             raise LocalAIError("The local model returned an empty response.")
         return response.strip()
+
+    def stream(self, prompt):
+        payload = self._generate_payload(prompt, stream=True)
+        with self._response("/api/generate", payload=payload) as response:
+            for line in response:
+                if not line.strip():
+                    continue
+                event = json.loads(line)
+                if not isinstance(event, dict) or event.get("error"):
+                    raise LocalAIError("Ollama could not complete the streamed response.")
+                text = event.get("response")
+                if isinstance(text, str) and text:
+                    yield text
+                if event.get("done") is True:
+                    if event.get("done_reason") == "length":
+                        raise LocalAIError("Ollama reached its output limit.")
+                    return
+        raise LocalAIError("The Ollama stream ended before the answer was complete.")
 
     def generate_with_image(self, prompt, image_bytes, mime_type):
         """Generate with a locally installed Ollama vision model."""

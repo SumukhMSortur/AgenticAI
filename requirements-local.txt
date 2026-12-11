@@ -1,0 +1,14 @@
+-r requirements.txt
+
+# Local transcription, OCR, evaluation, experiments, and sample generation.
+faster-whisper>=1.1,<2
+torch>=2.15,<3
+pytesseract>=0.3.13,<0.4
+ragas==0.4.3
+openai>=1.40,<2
+langchain-community==0.3.31
+reportlab>=5.1,<6
+pyttsx3>=2.99,<3
+
+# Optional TensorFlow/Keras experiments:
+# python -m pip install "tensorflow>=2.16,<3"

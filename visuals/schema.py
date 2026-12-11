@@ -83,9 +83,12 @@ def validate_flowchart(data: dict[str, Any]) -> dict[str, Any]:
         label = _plain_text(step.get("label", ""))
         if not label:
             continue
+        shape = str(step.get("shape", "process")).lower()
+        if shape not in {"start", "process", "decision", "end"}:
+            shape = "process"
         clean_steps.append({
             "label": label[:60],
-            "shape": str(step.get("shape", "process")).lower(),
+            "shape": shape,
             "decision": _plain_text(step.get("decision", ""))[:40],
         })
     if not clean_steps:

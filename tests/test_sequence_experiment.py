@@ -1,5 +1,4 @@
 import unittest
-import importlib.util
 import sys
 
 from sequence_experiment import run_dnn_experiment, run_lstm_experiment
