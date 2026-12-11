@@ -39,7 +39,12 @@ class PipelineTests(unittest.TestCase):
         self.assertTrue(all(x["passed"] for x in result["quality_gates"].values()))
 
     def test_quality_gate_fails_when_threshold_not_met(self):
-        result = evaluate_records(self.records(), {"mrr": 1.0})
+        result = evaluate_records(self.records(), {
+            "mrr": 1.0,
+            "citation_coverage": 0.1,
+            "source_correctness": 0.1,
+            "refusal_accuracy": 0.1,
+        })
         self.assertEqual(result["status"], "failed")
         self.assertFalse(result["quality_gates"]["mrr"]["passed"])
 
@@ -52,16 +57,68 @@ class PipelineTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(len(load_jsonl(source)), 2)
-            result = run_pipeline(source, root / "out")
+            result = run_pipeline(source, root / "out", {
+                "mrr": 0.1,
+                "citation_coverage": 0.1,
+                "source_correctness": 0.1,
+                "refusal_accuracy": 0.1,
+            })
             self.assertTrue((root / "out" / "evaluation_report.json").exists())
             self.assertEqual(result["record_count"], 2)
 
     def test_invalid_jsonl_reports_line_number(self):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "bad.jsonl"
-            source.write_text('{"ok": true}\nnot-json\n', encoding="utf-8")
+            source.write_text(
+                json.dumps(self.records()[0]) + "\nnot-json\n",
+                encoding="utf-8",
+            )
             with self.assertRaisesRegex(ValueError, "line 2"):
                 load_jsonl(source)
+
+    def test_jsonl_rejects_missing_required_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "incomplete.jsonl"
+            source.write_text("{}\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing required fields"):
+                load_jsonl(source)
+
+    def test_quality_gate_rejects_missing_metric_categories(self):
+        with self.assertRaisesRegex(ValueError, "no answerable citation cases"):
+            evaluate_records([{
+                "ranked_citations": [],
+                "relevant_citations": [],
+                "answer": "",
+                "citations": [],
+                "expected_source": "",
+                "should_refuse": True,
+                "refused": True,
+            }], {
+                "mrr": 0.1,
+                "citation_coverage": 0.1,
+                "source_correctness": 0.1,
+                "refusal_accuracy": 0.1,
+            })
+
+    def test_quality_gate_rejects_out_of_range_threshold(self):
+        with self.assertRaisesRegex(ValueError, "at most 1"):
+            evaluate_records(self.records(), {
+                "mrr": 1.1,
+                "citation_coverage": 0.1,
+                "source_correctness": 0.1,
+                "refusal_accuracy": 0.1,
+            })
+
+    def test_quality_gate_requires_all_nonzero_thresholds(self):
+        with self.assertRaisesRegex(ValueError, "Provide all four"):
+            evaluate_records(self.records())
+        with self.assertRaisesRegex(ValueError, "greater than 0"):
+            evaluate_records(self.records(), {
+                "mrr": 0.0,
+                "citation_coverage": 0.1,
+                "source_correctness": 0.1,
+                "refusal_accuracy": 0.1,
+            })
 
 
 if __name__ == "__main__":

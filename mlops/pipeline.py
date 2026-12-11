@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import subprocess
@@ -18,11 +19,18 @@ from typing import Any
 from offline_evaluation import evaluate_offline
 
 
-DEFAULT_THRESHOLDS = {
-    "mrr": 0.0,
-    "citation_coverage": 0.0,
-    "source_correctness": 0.0,
-    "refusal_accuracy": 0.0,
+REQUIRED_THRESHOLDS = {
+    "mrr",
+    "citation_coverage",
+    "source_correctness",
+    "refusal_accuracy",
+}
+
+REQUIRED_RECORD_FIELDS = {
+    "answer",
+    "citations",
+    "should_refuse",
+    "refused",
 }
 
 
@@ -38,6 +46,32 @@ def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
                 raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
             if not isinstance(item, dict):
                 raise ValueError(f"Line {line_number} must contain a JSON object.")
+            missing = sorted(REQUIRED_RECORD_FIELDS - item.keys())
+            if missing:
+                raise ValueError(
+                    f"Line {line_number} is missing required fields: "
+                    + ", ".join(missing)
+                )
+            if not isinstance(item["should_refuse"], bool):
+                raise ValueError(f"Line {line_number} should_refuse must be a boolean.")
+            if not isinstance(item["refused"], bool):
+                raise ValueError(f"Line {line_number} refused must be a boolean.")
+            for name in ("citations", "ranked_citations", "relevant_citations"):
+                if name in item and not isinstance(item[name], list):
+                    raise ValueError(f"Line {line_number} {name} must be a list.")
+            for name in ("answer", "expected_source"):
+                if name in item and not isinstance(item[name], str):
+                    raise ValueError(f"Line {line_number} {name} must be a string.")
+            if not item["should_refuse"]:
+                retrieval_fields = {
+                    "ranked_citations", "relevant_citations", "expected_source"
+                }
+                missing_retrieval = sorted(retrieval_fields - item.keys())
+                if missing_retrieval:
+                    raise ValueError(
+                        f"Line {line_number} is missing answerable-case fields: "
+                        + ", ".join(missing_retrieval)
+                    )
             records.append(item)
     if not records:
         raise ValueError("Evaluation dataset is empty.")
@@ -70,8 +104,23 @@ def evaluate_records(
     records: list[dict[str, Any]],
     thresholds: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    thresholds = {**DEFAULT_THRESHOLDS, **(thresholds or {})}
+    if thresholds is None or set(thresholds) != REQUIRED_THRESHOLDS:
+        raise ValueError(
+            "Provide all four quality thresholds: "
+            "mrr, citation_coverage, source_correctness, refusal_accuracy."
+        )
+    if any(not math.isfinite(float(value)) or not 0.0 < float(value) <= 1.0
+           for value in thresholds.values()):
+        raise ValueError(
+            "Quality thresholds must be finite, greater than 0, and at most 1."
+        )
     metrics = evaluate_offline(records, k=5)
+    if not metrics["citation_cases"]:
+        raise ValueError("Evaluation dataset has no answerable citation cases.")
+    if not metrics["source_cases"]:
+        raise ValueError("Evaluation dataset has no source-grounding cases.")
+    if not metrics["refusal"]["total"]:
+        raise ValueError("Evaluation dataset has no refusal cases.")
     flat = flatten_metrics(metrics)
     checks = {
         name: {
@@ -148,11 +197,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", default="artifacts/mlops")
     parser.add_argument("--tracking-uri", default=os.getenv("MLFLOW_TRACKING_URI"))
     parser.add_argument("--run-name", default="learnlens-offline-evaluation")
-    parser.add_argument("--min-mrr", type=float, default=0.0)
-    parser.add_argument("--min-citation-coverage", type=float, default=0.0)
-    parser.add_argument("--min-source-correctness", type=float, default=0.0)
-    parser.add_argument("--min-refusal-accuracy", type=float, default=0.0)
+    parser.add_argument("--min-mrr", type=float, required=True)
+    parser.add_argument("--min-citation-coverage", type=float, required=True)
+    parser.add_argument("--min-source-correctness", type=float, required=True)
+    parser.add_argument("--min-refusal-accuracy", type=float, required=True)
     args = parser.parse_args(argv)
+    configured_thresholds = (
+        args.min_mrr,
+        args.min_citation_coverage,
+        args.min_source_correctness,
+        args.min_refusal_accuracy,
+    )
+    if any(not math.isfinite(value) or not 0.0 < value <= 1.0
+           for value in configured_thresholds):
+        parser.error("all quality thresholds must be finite and greater than 0 and at most 1")
     thresholds = {
         "mrr": args.min_mrr,
         "citation_coverage": args.min_citation_coverage,

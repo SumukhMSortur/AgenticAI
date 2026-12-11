@@ -26,11 +26,25 @@ inference runtime, not a trained model artifact, and the optional learner DNN /
 LSTM experiments do not yet have a verified held-out validation process;
 therefore they are not automatically registered or promoted in MLflow.
 
-No reviewed baseline benchmark was available when this package was prepared.
-For that reason, default quality thresholds are `0.0` and must not be treated
-as meaningful release approval. Build and review a representative benchmark,
-then set thresholds based on measured baseline results. Do not present sample
-or fabricated records as real evaluation evidence.
+No reviewed baseline benchmark is currently committed. The CLI requires
+explicit thresholds greater than zero and at most one. Build and review a
+representative benchmark and baseline report before configuring CI. Do not
+present sample or fabricated records as real evaluation evidence.
+
+There is an existing three-case quick-benchmark run in
+`results/quick_benchmark_2026-10-10.json`. It is too small to treat as a
+representative or approved baseline. To prepare its *recorded* outputs for
+team review, run:
+
+```bash
+python scripts/prepare_mlops_review_data.py
+```
+
+This writes a draft JSONL and draft baseline report under `mlops/review/`.
+The report is marked `draft_unreviewed`, assigns no thresholds, and must not be
+used as an approved baseline until the team reviews its source run, labels,
+case coverage, and adequacy. Extend the benchmark with additional reviewed
+material and cases before using it as a quality gate.
 
 ## Setup
 
@@ -64,6 +78,7 @@ Set real quality thresholds when you have established them:
 ```bash
 python -m mlops.pipeline \
   --input path/to/benchmark.jsonl \
+  --output-dir artifacts/mlops \
   --min-mrr 0.70 \
   --min-citation-coverage 0.90 \
   --min-source-correctness 0.90 \
@@ -71,7 +86,10 @@ python -m mlops.pipeline \
 ```
 
 The numbers above are command examples only, not measured LearnLens results.
-Choose thresholds from your reviewed baseline and project requirements.
+Choose thresholds from your reviewed baseline and project requirements. Each
+record must include the supported fields with their documented types, and the
+dataset must contain retrieval, answerable citation, source-grounding, and
+refusal cases.
 
 ## Optional MLflow tracking
 
@@ -80,7 +98,11 @@ Start your own MLflow tracking server, then:
 ```bash
 python -m mlops.pipeline \
   --input path/to/benchmark.jsonl \
-  --tracking-uri http://127.0.0.1:5000
+  --tracking-uri http://127.0.0.1:5000 \
+  --min-mrr 0.70 \
+  --min-citation-coverage 0.90 \
+  --min-source-correctness 0.90 \
+  --min-refusal-accuracy 0.90
 ```
 
 The run logs metrics, record count, Git revision, quality-gate status and the
