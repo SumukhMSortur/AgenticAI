@@ -78,13 +78,11 @@ class VisualLearningTests(unittest.TestCase):
     def test_flowchart_shape_is_normalized_and_decision_branches_are_labeled(self):
         flow = validate_flowchart({
             "steps": [
-                {"label": "Start", "shape": "start"},
-                {"label": "Enough light?", "shape": "decision", "decision": "stop"},
+                {"label": "Start", "shape": "unexpected"},
+                {"label": "Enough light?", "shape": "decision", "decision": "<stop>"},
                 {"label": "Finish", "shape": "end"},
             ]
         })
-        flow["steps"][1]["decision"] = "<stop>"
-        flow["steps"][0]["shape"] = "unexpected"
         self.assertEqual(flow["steps"][0]["shape"], "process")
         rendered = render_flowchart(flow, "Photosynthesis", "Source: PDF")
         self.assertIn("Yes · continue", rendered)
